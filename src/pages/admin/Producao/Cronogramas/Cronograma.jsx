@@ -3050,7 +3050,7 @@ if (possuiAlteracoes) {
                     <button
     type="button"
     className="cronograma-btn-secondary"
-    onClick={imprimirCronograma}
+    onClick={criarNovaVersao}
     disabled={salvando}
 >
 

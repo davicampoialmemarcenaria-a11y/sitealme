@@ -13,6 +13,17 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 
 - Ajustar a esteira do funil de vendas, com novas fases, travas e funcionalidades que serão destrinchadas durante o decorrer da semana
 
+
+Funil de vendas 
+
+Data para vencimento
+Opção de abrir o card para ver esses campos que foram preenchidos e somente ver o orçamento e nele ver:
+Itens
+Informações financeiras
+Comentários
+Histórico de atualizações
+
+
 **27/11/2026** (Sexta-feira) -
 
 - [x] ~~Obrigar o cronograma a ser salvo antes de exportar o pdf~~
