@@ -178,6 +178,75 @@ const MAX_LED = 5;
 
 const MAX_METALON = 30;
 
+const OPCOES_PERFIL_CLIENTE = [
+    "Profissional",
+    "Empresa direto",
+    "Cliente final com projeto",
+    "Cliente final sem projeto"
+];
+
+const OPCOES_REFERENCIA = [
+    "Apartamento",
+    "Casa",
+    "Prédio",
+    "Clínica",
+    "Loja",
+    "Escritório",
+    "Centro religioso",
+    "Clube",
+    "Escola"
+];
+
+const OPCOES_CAMINHO_CLIENTE = [
+    "Instagram",
+    "Facebook",
+    "LinkedIn",
+    "Google",
+    "Cliente da Base",
+    "Indicação",
+    "Network",
+    "Carteira Alfa"
+];
+
+const OPCOES_TEMPERATURA = ["Fria", "Morna", "Quente"];
+
+const FORMAS_PAGAMENTO = [
+    "Cartão de crédito",
+    "Cartão de débito",
+    "Dinheiro",
+    "Boleto",
+    "Transferência/Pix"
+];
+
+const CHECKLIST_VALIDACAO_VENDA = [
+    "Emendas em geral",
+    "Valores de instalação de LED",
+    "Estruturas e fixações",
+    "Ferragens (kit de porta de correr específico/diferente)",
+    "Puxadores (está incluso no projeto o puxador desejado)",
+    "Medidas do orçamento",
+    "Cores de MDF",
+    "Conferência de Itens do orçamento",
+    "Itens saíram ou não do orçamento",
+    "Precificação em itens problemáticos",
+    "Porta Reflecta",
+    "Espelho",
+    "Tapeçaria",
+    "Móveis curvos",
+    "Cordas/Palha",
+    "Brise",
+    "Portas de passagem"
+];
+
+const estaVencido = (dataVencimento, status) => {
+    const st = normalizeText(status).replace(/ /g, "_");
+    if (!dataVencimento || st === "ganhos" || st === "perdidos") return false;
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    const venc = new Date(`${String(dataVencimento).slice(0, 10)}T23:59:59`);
+    return venc < hoje;
+};
+
 const OBSERVACOES_PADRAO = `
 Os internos dos móveis são considerados em MDF Branco Tx, exceto quando mencionados na descrição algo diferente. No caso de móveis em que o interno é aparente, como quando contém portas de vidro e portas vazadas, o interno é considerado o mesmo MDF externo.
 
@@ -225,6 +294,30 @@ const gerarObservacoesPadrao = valorTotal => {
 ${obterCronogramaObservacoes(valorTotal)}`;
 
 };
+
+const obterTextoTempoRestante = (dataVencimento, status) => {
+    const st = normalizeText(status).replace(/ /g, "_");
+    if (!dataVencimento || st === "ganhos" || st === "perdidos") return null;
+
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+
+    const venc = new Date(`${String(dataVencimento).slice(0, 10)}T00:00:00`);
+    const diffMs = venc.getTime() - hoje.getTime();
+    const dias = Math.round(diffMs / (1000 * 60 * 60 * 24));
+
+    if (dias < 0) {
+        return `Vencido há ${Math.abs(dias)} ${Math.abs(dias) === 1 ? "dia" : "dias"}`;
+    }
+    if (dias === 0) {
+        return "Vence hoje";
+    }
+    if (dias === 1) {
+        return "Resta 1 dia";
+    }
+    return `Restam ${dias} dias`;
+};
+
 
 /*
 =====================================================
@@ -440,6 +533,18 @@ const parseMoneyInput = value => {
     return Number.isFinite(parsed)
         ? Math.max(0, parsed)
         : 0;
+};
+
+const obterDataVencimentoPadrao = () => {
+    const data = new Date();
+
+    data.setDate(data.getDate() + 7);
+
+    const ano = data.getFullYear();
+    const mes = String(data.getMonth() + 1).padStart(2, "0");
+    const dia = String(data.getDate()).padStart(2, "0");
+
+    return `${ano}-${mes}-${dia}`;
 };
 /*
 =====================================================
@@ -1077,6 +1182,82 @@ const [confirmacaoPersonalizada, setConfirmacaoPersonalizada] =
         const [pesquisaCliente, setPesquisaCliente] =
     useState("");
 
+// Filtro de temperatura no Kanban
+const [filtroTemperatura, setFiltroTemperatura] = useState("");
+
+// Cidades e Bairros cadastráveis
+const [cidadesDisponiveis, setCidadesDisponiveis] = useState([]);
+const [bairrosDisponiveis, setBairrosDisponiveis] = useState([]);
+
+// Modal de Criação Inicial (abre ao clicar em "Novo orçamento")
+const [modalNovoOrcamentoAberto, setModalNovoOrcamentoAberto] = useState(false);
+const [dadosNovoOrcamento, setDadosNovoOrcamento] = useState({
+    nome: "",
+    cliente: "",
+    vendedor_responsavel_id: "",
+    arquiteto_empresa: "",
+    perfil_cliente: "",
+    referencia: "",
+    caminho_cliente: "",
+    cidade: "",
+    bairro: "",
+    temperatura: "Morna",
+    data_vencimento: obterDataVencimentoPadrao()
+});
+const [arquitetoManualNovo, setArquitetoManualNovo] = useState(false);
+
+// Modal de Formulário ao Mover Fase no Kanban
+const [modalFase, setModalFase] = useState(null);
+// Estrutura de modalFase: { orcamento, faseOrigem, faseDestino }
+const [formFase, setFormFase] = useState({});
+
+// Modal de Visualização/Edição de Card (Abas: info | historico | comentarios)
+const [cardDetalhes, setCardDetalhes] = useState(null);
+const [abaCardDetalhes, setAbaCardDetalhes] = useState("info");
+const [historicoCard, setHistoricoCard] = useState([]);
+const [novoComentarioCard, setNovoComentarioCard] = useState("");
+const [carregandoHistorico, setCarregandoHistorico] = useState(false);
+const [editandoHistoricoId, setEditandoHistoricoId] = useState(null);
+const [dadosEdicaoHistorico, setDadosEdicaoHistorico] = useState({});
+
+const carregarCidadesEBairros = async () => {
+    const [resCidades, resBairros] = await Promise.all([
+        supabase.from("orcamento_cidades").select("*").order("nome"),
+        supabase.from("orcamento_bairros").select("*").order("nome")
+    ]);
+    if (resCidades.data) setCidadesDisponiveis(resCidades.data);
+    if (resBairros.data) setBairrosDisponiveis(resBairros.data);
+};
+
+useEffect(() => {
+    carregarCidadesEBairros();
+}, []);
+
+const garantirCidadeEBairroNoBanco = async (cidadeNome, bairroNome) => {
+    const c = String(cidadeNome || "").trim();
+    const b = String(bairroNome || "").trim();
+
+    if (c && !cidadesDisponiveis.some(item => normalizeText(item.nome) === normalizeText(c))) {
+        await supabase.from("orcamento_cidades").insert({ nome: c });
+    }
+    if (c && b && !bairrosDisponiveis.some(
+        item => normalizeText(item.cidade_nome) === normalizeText(c) && normalizeText(item.nome) === normalizeText(b)
+    )) {
+        await supabase.from("orcamento_bairros").insert({ cidade_nome: c, nome: b });
+    }
+    await carregarCidadesEBairros();
+};
+
+// Renova automaticamente o vencimento para +7 dias no banco sempre que houver qualquer alteração no card
+const renovarVencimentoNoBanco = async (idOrcamento) => {
+    if (!idOrcamento) return;
+    const novaData = obterDataVencimentoPadrao();
+    await supabase
+        .from("orcamentos")
+        .update({ data_vencimento: `${novaData}T23:59:59` })
+        .eq("id", idOrcamento);
+};
+
     const [salvando, setSalvando] =
         useState(false);
 
@@ -1141,6 +1322,58 @@ const pedirConfirmacao = ({
     });
 };
 
+const obterUsuarioLogadoInfo = async () => {
+    const { data: userData } = await supabase.auth.getUser();
+    const user = userData?.user;
+    if (!user) return { id: null, nome: "Usuário do sistema" };
+
+    const encontrado = usuariosResponsaveis.find(u => String(u.id) === String(user.id));
+    const nome =
+        encontrado?.nome ||
+        encontrado?.username ||
+        user.user_metadata?.nome ||
+        user.user_metadata?.username ||
+        user.email ||
+        "Usuário";
+
+    return { id: user.id, nome };
+};
+
+const salvarEdicaoHistoricoFase = async (registroId) => {
+    if (!registroId || !cardDetalhes?.id) return;
+
+    const autor = await obterUsuarioLogadoInfo();
+
+    const { error } = await supabase
+        .from("orcamento_historico_fases")
+        .update({
+            dados_preenchidos: dadosEdicaoHistorico,
+            autor_nome: `${autor.nome} (editado)`,
+            created_at: new Date().toISOString()
+        })
+        .eq("id", registroId);
+
+    if (error) {
+        mostrarAviso(error.message || "Erro ao salvar alterações da fase.");
+        return;
+    }
+
+    await renovarVencimentoNoBanco(cardDetalhes.id);
+
+    const { data } = await supabase
+        .from("orcamento_historico_fases")
+        .select("*")
+        .eq("orcamento_id", cardDetalhes.id)
+        .order("created_at", { ascending: false });
+
+    setHistoricoCard(data || []);
+    setEditandoHistoricoId(null);
+    setDadosEdicaoHistorico({});
+    await carregarListaOrcamentos();
+    mostrarAviso("Informações da fase atualizadas com sucesso.", "sucesso");
+};
+
+
     /*
     =================================================
     DADOS DO ORÇAMENTO
@@ -1163,6 +1396,16 @@ const pedirConfirmacao = ({
     arquiteto_empresa: "",
 
     status: "rascunho",
+
+        perfil_cliente: "",
+
+    referencia: "",
+
+    caminho_cliente: "",
+
+    temperatura: "",
+
+    data_vencimento: obterDataVencimentoPadrao(),
 
     observacoes:
         gerarObservacoesPadrao(0)
@@ -2809,30 +3052,73 @@ function sincronizarScrollTabelaOrcamento(
     =================================================
     */
 
-    const statusLabel = value => {
+  
+const FASES_ORCAMENTO = [
+    {
+        status: "estruturacao_proposta",
+        titulo: "Estruturação da proposta",
+    },
+    {
+        status: "em_analise",
+        titulo: "Em análise",
+    },
+    {
+        status: "revisao_proposta",
+        titulo: "Revisão da proposta",
+    },
+    {
+        status: "envio_proposta",
+        titulo: "Envio da proposta",
+    },
+    {
+        status: "alinhamento",
+        titulo: "Alinhamento",
+    },
+    {
+        status: "fechamento",
+        titulo: "Fechamento",
+    },
+    {
+        status: "validacao_venda",
+        titulo: "Validação da venda",
+    },
+    {
+        status: "ganhos",
+        titulo: "Ganhos",
+    },
+    {
+        status: "perdidos",
+        titulo: "Perdidos",
+    },
+];
 
-        const map = {
-            rascunho: "Rascunho",
-            em_analise: "Em análise",
-            aprovado: "Aprovado",
-            cancelado: "Cancelado"
-        };
+const statusLabel = (value) => {
+    const fase = FASES_ORCAMENTO.find(
+        item => item.status === value
+    );
 
-        return map[value] || value || "Rascunho";
-    };
+    return fase?.titulo || "Estruturação da proposta";
+};
 
-    const statusValue = value => {
+const statusValue = (value) => {
+    const normalizado = normalizeText(value)
+        .replace(/ /g, "_");
 
-        const normalized = normalizeText(value)
-            .replace(/ /g, "_");
+    const fase = FASES_ORCAMENTO.find(
+        item =>
+            item.status === normalizado ||
+            normalizeText(item.titulo)
+                .replace(/ /g, "_") === normalizado
+    );
 
-        if (normalized === "em_analise") return "em_analise";
-        if (normalized === "aprovado") return "aprovado";
-        if (normalized === "cancelado") return "cancelado";
-        return "rascunho";
-    };
+    return fase?.status || "estruturacao_proposta";
+};
 
     
+// =====================================================
+// VALIDAR TRANSIÇÃO ENTRE STATUS
+// =====================================================
+
 // =====================================================
 // VALIDAR TRANSIÇÃO ENTRE STATUS
 // =====================================================
@@ -2847,53 +3133,130 @@ const validarTransicaoStatus = (statusAtual, novoStatus) => {
         return null;
     }
 
-    // Rascunho só pode avançar para Em análise
-    // ou ser cancelado.
-    if (atual === "rascunho") {
-
-        if (novo === "aprovado") {
-            return "Este orçamento está em Rascunho. Você precisa movê-lo para Em análise antes de aprová-lo.";
-        }
-
-        if (novo !== "em_analise" && novo !== "cancelado") {
-            return "Não é possível realizar essa alteração a partir de Rascunho.";
-        }
+    // Orçamento perdido pode ser definido a partir de qualquer fase.
+    if (novo === "perdidos") {
+        return null;
     }
 
-    // Em análise pode avançar para Aprovado
-    // ou ser cancelado.
-    if (atual === "em_analise") {
+    // Define as transições permitidas.
+    const transicoesPermitidas = {
+        estruturacao_proposta: [
+            "em_analise",
+        ],
 
-        if (novo === "rascunho") {
-            return "Um orçamento em análise não pode retornar diretamente para Rascunho.";
-        }
+        em_analise: [
+            "estruturacao_proposta",
+            "alinhamento",
+            "validacao_venda",
+            "ganhos",
+            "fechamento",
+            "perdidos",
+            "envio_proposta",
+            "em_analise",
+            "revisao_proposta"
+            
+        ],
 
-        if (novo !== "aprovado" && novo !== "cancelado") {
-            return "Não é possível realizar essa alteração.";
-        }
-    }
+        revisao_proposta: [
+            "estruturacao_proposta",
+            "alinhamento",
+            "validacao_venda",
+            "ganhos",
+            "fechamento",
+            "perdidos",
+            "envio_proposta",
+            "em_analise",
+            "revisao_proposta"
+            
+        ],
 
-    // Aprovado pode retornar para Em análise
-    // ou ser cancelado.
-    if (atual === "aprovado") {
+        envio_proposta: [
+            "estruturacao_proposta",
+            "alinhamento",
+            "validacao_venda",
+            "ganhos",
+            "fechamento",
+            "perdidos",
+            "envio_proposta",
+            "em_analise",
+            "revisao_proposta"
+            
+        ],
 
-        if (novo === "rascunho") {
-            return "Um orçamento aprovado não pode retornar diretamente para Rascunho. Mova-o para Em análise.";
-        }
+        alinhamento: [
+            "estruturacao_proposta",
+            "alinhamento",
+            "validacao_venda",
+            "ganhos",
+            "fechamento",
+            "perdidos",
+            "envio_proposta",
+            "em_analise",
+            "revisao_proposta"
+            
+        ],
 
-        if (novo !== "em_analise" && novo !== "cancelado") {
-            return "Não é possível realizar essa alteração.";
-        }
-    }
+        fechamento: [
+            "estruturacao_proposta",
+            "alinhamento",
+            "validacao_venda",
+            "ganhos",
+            "fechamento",
+            "perdidos",
+            "envio_proposta",
+            "em_analise",
+            "revisao_proposta"
+            
+        ],
 
-    // Cancelado não pode sair dessa fase.
-    if (atual === "cancelado") {
-        return "Um orçamento cancelado não pode ter seu status alterado.";
+        validacao_venda: [
+            "estruturacao_proposta",
+            "alinhamento",
+            "validacao_venda",
+            "ganhos",
+            "fechamento",
+            "perdidos",
+            "envio_proposta",
+            "em_analise",
+            "revisao_proposta"
+            
+        ],
+
+        ganhos: [
+            "estruturacao_proposta",
+            "alinhamento",
+            "validacao_venda",
+            "ganhos",
+            "fechamento",
+            "perdidos",
+            "envio_proposta",
+            "em_analise",
+            "revisao_proposta"
+            
+        ],
+
+        perdidos: [
+            "estruturacao_proposta",
+            "alinhamento",
+            "validacao_venda",
+            "ganhos",
+            "fechamento",
+            "perdidos",
+            "envio_proposta",
+            "em_analise",
+            "revisao_proposta"
+            
+        ],
+    };
+
+    const permitidos = transicoesPermitidas[atual] || [];
+
+    if (!permitidos.includes(novo)) {
+        return `Não é permitido mover um orçamento de "${statusLabel(atual)}" para "${statusLabel(novo)}".`;
     }
 
     return null;
 };
-
     /*
     =================================================
     CARREGAR LISTA DE ORÇAMENTOS
@@ -3123,11 +3486,31 @@ over_final_valor_com_rt_processado:
     vendedor_responsavel_id:
         quote.vendedor_responsavel_id || "",
 
-    arquiteto_empresa:
-        quote.arquiteto_empresa || "",
+arquiteto_empresa:
+    quote.arquiteto_empresa || "",
 
-    status:
-        quote.status || "rascunho",
+perfil_cliente:
+    quote.perfil_cliente || "",
+
+referencia:
+    quote.referencia || "",
+
+caminho_cliente:
+    quote.caminho_cliente || "",
+
+temperatura:
+    quote.temperatura || "",
+
+    cidade: quote.cidade || "",
+bairro: quote.bairro || "",
+
+data_vencimento:
+    quote.data_vencimento
+        ? String(quote.data_vencimento).slice(0, 10)
+        : obterDataVencimentoPadrao(),
+
+status:
+    quote.status || "rascunho",
 
     observacoes:
         quote.observacoes ||
@@ -3418,159 +3801,357 @@ setOverFinalAplicado(
 
 
    const abrirNovoOrcamento = () => {
+    setDadosNovoOrcamento({
+        nome: "",
+        cliente: "",
+        vendedor_responsavel_id: "",
+        arquiteto_empresa: "",
+        perfil_cliente: "",
+        referencia: "",
+        caminho_cliente: "",
+        cidade: "",
+        bairro: "",
+        temperatura: "Morna",
+        data_vencimento: obterDataVencimentoPadrao()
+    });
+    setArquitetoManualNovo(false);
+    setModalNovoOrcamentoAberto(true);
+};
 
-    sessionStorage.removeItem(
-        getSessionStateKey(
-            "",
-            ""
-        )
+const confirmarCriacaoInicialOrcamento = async (event) => {
+    event.preventDefault();
+
+    if (!dadosNovoOrcamento.nome.trim()) {
+        mostrarAviso("Informe o nome do orçamento.");
+        return;
+    }
+
+    await garantirCidadeEBairroNoBanco(
+        dadosNovoOrcamento.cidade,
+        dadosNovoOrcamento.bairro
     );
 
-    sessionStorage.removeItem(
-        getScrollStateKey(
-            "",
-            ""
-        )
-    );
-
-    /*
-    Compatibilidade com versões antigas do armazenamento.
-    */
-    sessionStorage.removeItem(
-        SESSION_STATE_KEY
-    );
-
-    sessionStorage.removeItem(
-        SESSION_SCROLL_KEY
-    );
+    sessionStorage.removeItem(getSessionStateKey("", ""));
+    sessionStorage.removeItem(getScrollStateKey("", ""));
+    sessionStorage.removeItem(SESSION_STATE_KEY);
+    sessionStorage.removeItem(SESSION_SCROLL_KEY);
 
     setOrcamentoId("");
     setVersaoId("");
     setVersaoAtual(0);
     setVersoesOrcamento([]);
-
     setMultiplicador(1);
     setValorFinalDesejado("");
     setOverFinalAplicado(false);
-    setArquitetoManual(false);
+    setArquitetoManual(arquitetoManualNovo);
 
-  setOrcamento({
-
-    nome: "",
-
-    cliente: "",
-
-    assistente_responsavel_id: "",
-
-    vendedor_responsavel_id: "",
-
-    arquiteto_empresa: "",
-
-    status: "rascunho",
-
-    observacoes:
-        gerarObservacoesPadrao(0)
-
-});
-
-    setAmbientes([
-        novoAmbiente()
-    ]);
-
-    setSearchParams({
-        novo: "1"
+    setOrcamento({
+        nome: dadosNovoOrcamento.nome.trim(),
+        cliente: dadosNovoOrcamento.cliente.trim(),
+        vendedor_responsavel_id: dadosNovoOrcamento.vendedor_responsavel_id,
+        arquiteto_empresa: dadosNovoOrcamento.arquiteto_empresa.trim(),
+        perfil_cliente: dadosNovoOrcamento.perfil_cliente,
+        referencia: dadosNovoOrcamento.referencia,
+        caminho_cliente: dadosNovoOrcamento.caminho_cliente,
+        cidade: dadosNovoOrcamento.cidade.trim(),
+        bairro: dadosNovoOrcamento.bairro.trim(),
+        temperatura: dadosNovoOrcamento.temperatura || "Morna",
+        data_vencimento: dadosNovoOrcamento.data_vencimento || obterDataVencimentoPadrao(),
+        status: "estruturacao_proposta",
+        observacoes: gerarObservacoesPadrao(0)
     });
 
+        setAmbientes([novoAmbiente()]);
+    setModalNovoOrcamentoAberto(false);
+    setSearchParams({ novo: "1" });
 };
 
+// 👇 ADICIONE ESTA FUNÇÃO LOGO ABAIXO:
+const editarOrcamento = row => {
+    setSearchParams({
+        orcamento: row.id,
+        versao: row.versao_id || ""
+    });
+};
 
-    const editarOrcamento = row => {
-        setSearchParams({
-            orcamento: row.id,
-            versao: row.versao_id || ""
-        });
-    };
 
     // =====================================================
 // MOVER ORÇAMENTO ENTRE AS FASES DO KANBAN
 // =====================================================
 
-const moverOrcamentoKanban = async (orcamentoId, novoStatus) => {
+const moverOrcamentoKanban = async (idCard, novoStatus) => {
+    if (!idCard || !novoStatus || orcamentoMovendoId) return;
 
-    if (!orcamentoId || !novoStatus) return;
+    const cardAtual = listaOrcamentos.find(item => String(item.id) === String(idCard));
+    if (!cardAtual) return;
 
-    if (orcamentoMovendoId) return;
-
-    const orcamentoAtual = listaOrcamentos.find(
-        item => String(item.id) === String(orcamentoId)
-    );
-
-    if (!orcamentoAtual) return;
-
-    const statusAtual = statusValue(orcamentoAtual.status);
+    const statusOrigem = statusValue(cardAtual.status);
     const statusDestino = statusValue(novoStatus);
 
-    // Não faz nada se o cartão continuar na mesma coluna.
-    if (statusAtual === statusDestino) {
-        return;
-    }
+    if (statusOrigem === statusDestino) return;
 
-    // Aplica exatamente as mesmas regras do editor.
-    const mensagemErro = validarTransicaoStatus(
-        statusAtual,
-        statusDestino
-    );
+    const fasesComFormulario = [
+        "em_analise",
+        "envio_proposta",
+        "alinhamento",
+        "fechamento",
+        "validacao_venda"
+    ];
 
-    if (mensagemErro) {
+    if (fasesComFormulario.includes(statusDestino)) {
+        // Verifica no banco se esta fase já foi preenchida anteriormente para este card
+        const { data: historicoExistente, error: erroConsulta } = await supabase
+            .from("orcamento_historico_fases")
+            .select("id, dados_preenchidos")
+            .eq("orcamento_id", cardAtual.id)
+            .eq("fase_destino", statusLabel(statusDestino))
+            .order("created_at", { ascending: false });
 
-        mostrarAviso(mensagemErro);
+        const jaPreenchido = !erroConsulta && (historicoExistente || []).some(
+            reg => reg?.dados_preenchidos && Object.keys(reg.dados_preenchidos).length > 0
+        );
 
-        return;
-    }
+        // Exceção: "Em análise" precisa perguntar novamente apenas se da última vez foi reprovada ("Não")
+        const ultimaAnaliseReprovada =
+            statusDestino === "em_analise" &&
+            historicoExistente?.[0]?.dados_preenchidos?.[
+                "Você aprova a estrutura do orçamento?"
+            ] === "Não";
 
-    try {
-
-        setOrcamentoMovendoId(orcamentoId);
-
-        const { error } = await supabase
-            .from("orcamentos")
-            .update({
-                status: statusDestino
-            })
-            .eq("id", orcamentoId);
-
-        if (error) {
-            throw error;
+        // Se já foi preenchido antes (e não é uma reanálise após reprovação), move direto mantendo os dados salvos
+        if (jaPreenchido && !ultimaAnaliseReprovada) {
+            await efetivarTransicaoFase({
+                orcamento: cardAtual,
+                faseOrigem: statusOrigem,
+                faseDestino: statusDestino,
+                dadosPreenchidos: {}
+            });
+            return;
         }
 
-        // Atualiza a lista somente depois da confirmação do banco.
+        // Caso ainda não tenha sido preenchido, abre o formulário da fase normalmente
+        setFormFase({
+            // Em análise
+            aprova_estrutura: "Sim",
+            motivo_revisao: "",
+            // Envio da proposta
+            canal_envio: "",
+            destinatario_envio: "",
+            // Alinhamento
+            condicao_pagamento: "Transferência/Pix",
+            parcelamento: "Não",
+            parcelas: "2x",
+            detalhes_alinhamento: "",
+            // Fechamento
+            data_entrega_projeto: "",
+            previsao_medicao_piso_forro: "",
+            previsao_medicao_bancadas: "",
+            reuniao_onboarding: "Sim",
+            motivo_onboarding: "",
+            destinatario_cronograma: "",
+            observacao_producao: "",
+            // Validação da venda
+            checklist: CHECKLIST_VALIDACAO_VENDA.reduce((acc, item) => ({ ...acc, [item]: false }), {})
+        });
+
+        setModalFase({
+            orcamento: cardAtual,
+            faseOrigem: statusOrigem,
+            faseDestino: statusDestino
+        });
+        return;
+    }
+
+    // Movimento direto (ex: Revisão da proposta, Perdidos, Estruturação, Ganhos)
+    await efetivarTransicaoFase({
+        orcamento: cardAtual,
+        faseOrigem: statusOrigem,
+        faseDestino: statusDestino,
+        dadosPreenchidos: {}
+    });
+};
+
+
+const efetivarTransicaoFase = async ({
+    orcamento: card,
+    faseOrigem,
+    faseDestino,
+    dadosPreenchidos = {},
+    comentario = "",
+    tipo = "transicao",
+    destaqueVermelho = false
+}) => {
+    try {
+        setOrcamentoMovendoId(card.id);
+        const novaDataVencimento = obterDataVencimentoPadrao();
+
+        const { error: updateError } = await supabase
+            .from("orcamentos")
+            .update({
+                status: faseDestino,
+                data_vencimento: `${novaDataVencimento}T23:59:59`
+            })
+            .eq("id", card.id);
+
+        if (updateError) throw updateError;
+
+        const autor = await obterUsuarioLogadoInfo();
+
+        const { error: histError } = await supabase
+            .from("orcamento_historico_fases")
+            .insert({
+                orcamento_id: card.id,
+                fase_origem: statusLabel(faseOrigem),
+                fase_destino: statusLabel(faseDestino),
+                tipo,
+                destaque_vermelho: destaqueVermelho,
+                comentario: comentario || null,
+                dados_preenchidos: dadosPreenchidos,
+                created_by: autor.id,
+                autor_nome: autor.nome
+            });
+
+        if (histError) throw histError;
+
+        setModalFase(null);
         await carregarListaOrcamentos();
-
-        mostrarAviso(
-            `Orçamento movido para ${statusLabel(statusDestino)} com sucesso.`,
-            "sucesso"
-        );
-
+        mostrarAviso(`Card movido para "${statusLabel(faseDestino)}".`, "sucesso");
     } catch (error) {
-
-        console.error(
-            "Erro ao movimentar orçamento no Kanban:",
-            error
-        );
-
-        mostrarAviso(
-            error.message ||
-            "Não foi possível movimentar o orçamento. Tente novamente."
-        );
-
+        console.error(error);
+        mostrarAviso(error.message || "Erro ao mover o card.");
     } finally {
-
         setOrcamentoMovendoId(null);
         setOrcamentoArrastadoId(null);
         setColunaEmDestaque(null);
+    }
+};
+const confirmarFormularioFase = async (event, acaoValidacao = "confirmar") => {
+    event.preventDefault();
+    if (!modalFase) return;
 
+    const { orcamento: card, faseOrigem, faseDestino } = modalFase;
+
+    // 1. EM ANÁLISE
+    if (faseDestino === "em_analise") {
+        if (formFase.aprova_estrutura === "Sim") {
+            await efetivarTransicaoFase({
+                orcamento: card,
+                faseOrigem,
+                faseDestino: "envio_proposta",
+                dadosPreenchidos: {
+                    "Você aprova a estrutura do orçamento?": "Sim"
+                }
+            });
+        } else {
+            if (!String(formFase.motivo_revisao || "").trim()) {
+                mostrarAviso("Descreva o que precisa ser revisado.");
+                return;
+            }
+            await efetivarTransicaoFase({
+                orcamento: card,
+                faseOrigem,
+                faseDestino: "revisao_proposta",
+                tipo: "revisao",
+                destaqueVermelho: true,
+                comentario: formFase.motivo_revisao.trim(),
+                dadosPreenchidos: {
+                    "Você aprova a estrutura do orçamento?": "Não",
+                    "O que precisa ser revisado": formFase.motivo_revisao.trim()
+                }
+            });
+        }
+        return;
     }
 
+    // 2. ENVIO DA PROPOSTA
+    if (faseDestino === "envio_proposta") {
+        if (!formFase.canal_envio.trim() || !formFase.destinatario_envio.trim()) {
+            mostrarAviso("Preencha o canal e o destinatário do envio.");
+            return;
+        }
+        await efetivarTransicaoFase({
+            orcamento: card,
+            faseOrigem,
+            faseDestino: "envio_proposta",
+            dadosPreenchidos: {
+                "Canal de envio": formFase.canal_envio.trim(),
+                "Enviado para": formFase.destinatario_envio.trim()
+            }
+        });
+        return;
+    }
+
+    // 3. ALINHAMENTO
+    if (faseDestino === "alinhamento") {
+        await efetivarTransicaoFase({
+            orcamento: card,
+            faseOrigem,
+            faseDestino: "alinhamento",
+            comentario: formFase.detalhes_alinhamento || "",
+            dadosPreenchidos: {
+                "Condições de pagamento": formFase.condicao_pagamento,
+                "Parcelamento": formFase.parcelamento === "Sim" ? `Sim (${formFase.parcelas})` : "Não",
+                "Detalhes": formFase.detalhes_alinhamento || "—"
+            }
+        });
+        return;
+    }
+
+    // 4. FECHAMENTO
+    if (faseDestino === "fechamento") {
+        if (!String(formFase.motivo_onboarding || "").trim()) {
+            mostrarAviso("Informe o motivo sobre a reunião de onboarding.");
+            return;
+        }
+        await efetivarTransicaoFase({
+            orcamento: card,
+            faseOrigem,
+            faseDestino: "fechamento",
+            comentario: formFase.observacao_producao || "",
+            dadosPreenchidos: {
+                "Data prevista para entrega do projeto": formFase.data_entrega_projeto || "—",
+                "Previsão de medição - Piso/Forro": formFase.previsao_medicao_piso_forro || "—",
+                "Previsão de medição - Bancadas": formFase.previsao_medicao_bancadas || "—",
+                "Reunião de onboarding deve acontecer?": formFase.reuniao_onboarding,
+                "Motivo Onboarding": formFase.motivo_onboarding.trim(),
+                "Receberá cronograma e relatórios": formFase.destinatario_cronograma || "—",
+                "Observação para produção": formFase.observacao_producao || "—"
+            }
+        });
+        return;
+    }
+
+    // 5. VALIDAÇÃO DA VENDA
+    if (faseDestino === "validacao_venda") {
+        const marcados = Object.entries(formFase.checklist || {})
+            .filter(([, ok]) => ok)
+            .map(([nome]) => nome);
+
+        if (acaoValidacao === "revisar") {
+            await efetivarTransicaoFase({
+                orcamento: card,
+                faseOrigem,
+                faseDestino: "revisao_proposta",
+                tipo: "revisao",
+                destaqueVermelho: true,
+                comentario: "Retornado da Validação da venda para revisão do orçamento.",
+                dadosPreenchidos: {
+                    "Ação na Validação": "Revisar orçamento",
+                    "Itens conferidos": marcados.join(", ") || "Nenhum"
+                }
+            });
+        } else {
+            await efetivarTransicaoFase({
+                orcamento: card,
+                faseOrigem,
+                faseDestino: "ganhos",
+                dadosPreenchidos: {
+                    "Ação na Validação": "Confirmado (Venda Ganha)",
+                    "Checklist validado": marcados.join(", ") || "Nenhum"
+                }
+            });
+        }
+    }
 };
 
 // =====================================================
@@ -3851,36 +4432,63 @@ const atualizarCampo = async (campo, valor) => {
     }
 
     // Os demais campos continuam funcionando como antes.
-    setOrcamento(atual => ({
+    // Os demais campos continuam funcionando como antes.
+setOrcamento(atual => {
+
+    const novoOrcamento = {
         ...atual,
         [campo]: valor
+    };
+
+    // Alterar manualmente o vencimento
+    // não renova o prazo automaticamente.
+    if (campo === "data_vencimento") {
+        return novoOrcamento;
+    }
+
+    // Qualquer outro campo renova o prazo
+    // para mais sete dias.
+    return {
+        ...novoOrcamento,
+        data_vencimento: obterDataVencimentoPadrao()
+    };
+
+});}
+
+const renovarDataVencimento = () => {
+
+    setOrcamento(atual => ({
+        ...atual,
+        data_vencimento: obterDataVencimentoPadrao()
     }));
 
 };
-
     /*
     =================================================
     ADICIONAR AMBIENTE
     =================================================
     */
 
-    const adicionarAmbiente =
-        () => {
+const adicionarAmbiente =
+    () => {
 
-            setAmbientes(
-                atual => [
+        setAmbientes(
+            atual => [
 
-                    ...atual,
+                ...atual,
 
-                    novoAmbiente(
-                        `Ambiente ${atual.length + 1}`
-                    )
+                novoAmbiente(
+                    `Ambiente ${atual.length + 1}`
+                )
 
-                ]
-            );
+            ]
+        );
 
-        };
+        // Renova o vencimento da proposta
+        // para sete dias à frente.
+        renovarDataVencimento();
 
+    };
 
     /*
     =================================================
@@ -3888,25 +4496,29 @@ const atualizarCampo = async (campo, valor) => {
     =================================================
     */
 
-    const removerAmbiente =
-        (
-            ambienteId
-        ) => {
+const removerAmbiente =
+    (
+        ambienteId
+    ) => {
 
-            if (ambientes.length <= 1) {
-                return;
-            }
+        // Não permite remover o último ambiente.
+        if (ambientes.length <= 1) {
+            return;
+        }
 
-            setAmbientes(
-                atual =>
-                    atual.filter(
-                        ambiente =>
-                            ambiente.id !== ambienteId
-                    )
-            );
+        setAmbientes(
+            atual =>
+                atual.filter(
+                    ambiente =>
+                        ambiente.id !== ambienteId
+                )
+        );
 
-        };
+        // Renova o vencimento da proposta
+        // para sete dias à frente.
+        renovarDataVencimento();
 
+    };
 
     /*
     =================================================
@@ -3914,34 +4526,37 @@ const atualizarCampo = async (campo, valor) => {
     =================================================
     */
 
-    const atualizarAmbiente =
-        (
-            ambienteId,
-            valor
-        ) => {
+const atualizarAmbiente =
+    (
+        ambienteId,
+        valor
+    ) => {
 
-            setAmbientes(
-                atual =>
-                    atual.map(
-                        ambiente =>
-                            ambiente.id ===
-                            ambienteId
+        setAmbientes(
+            atual =>
+                atual.map(
+                    ambiente =>
+                        ambiente.id ===
+                        ambienteId
 
-                                ? {
+                            ? {
 
-                                    ...ambiente,
+                                ...ambiente,
 
-                                    nome:
-                                        valor
+                                nome:
+                                    valor
 
-                                }
+                            }
 
-                                : ambiente
-                    )
-            );
+                            : ambiente
+                )
+        );
 
-        };
+        // Renova o vencimento da proposta
+        // ao alterar o nome do ambiente.
+        renovarDataVencimento();
 
+    };
 
     /*
     =================================================
@@ -3981,7 +4596,7 @@ const atualizarCampo = async (campo, valor) => {
                 );
             }
 
-            setAmbientes(
+                       setAmbientes(
                 atual =>
                     atual.map(
                         ambiente =>
@@ -4006,6 +4621,10 @@ const atualizarCampo = async (campo, valor) => {
                     )
             );
 
+            // Renova o vencimento da proposta
+            // ao adicionar um novo item.
+            renovarDataVencimento();
+
         };
 
 
@@ -4015,45 +4634,42 @@ const atualizarCampo = async (campo, valor) => {
     =================================================
     */
 
-    const removerItem =
-        (
-            ambienteId,
-            itemId
-        ) => {
+const removerItem =
+    (
+        ambienteId,
+        itemId
+    ) => {
 
-            setAmbientes(
-                atual =>
-                    atual.map(
-                        ambiente =>
-                            ambiente.id ===
-                            ambienteId
+        setAmbientes(
+            atual =>
+                atual.map(
+                    ambiente =>
+                        ambiente.id ===
+                        ambienteId
 
-                                ? {
+                            ? {
 
-                                    ...ambiente,
+                                ...ambiente,
 
-                                    itens:
-                                        ambiente.itens.filter(
-                                            item =>
-                                                item.id !==
-                                                itemId
-                                        )
+                                itens:
+                                    ambiente.itens.filter(
+                                        item =>
+                                            item.id !==
+                                            itemId
+                                    )
 
-                                }
+                            }
 
-                                : ambiente
-                    )
-            );
+                            : ambiente
+                )
+        );
 
-        };
+        // Renova o vencimento da proposta
+        // ao remover um item.
+        renovarDataVencimento();
 
-
-    /*
-    =================================================
-    ATUALIZAR ITEM
-    =================================================
-    */
-
+    };
+    
    
 /*
 =================================================
@@ -4115,6 +4731,8 @@ const atualizarItem = (
                 }))
             }));
 
+            
+
         }
 
         /*
@@ -4144,12 +4762,16 @@ const atualizarItem = (
                         [campo]: valor
                     };
 
-                })
+                }) 
             };
 
-        });
+               });
 
     });
+
+    // Renova o vencimento da proposta
+    // para sete dias à frente.
+    renovarDataVencimento();
 
 };
 
@@ -4221,10 +4843,13 @@ const atualizarQuantidadeExtra =
 
                 }
             )
-    );
+     );
+
+    // Renova o vencimento da proposta
+    // para sete dias à frente.
+    renovarDataVencimento();
 
 };
-
 
 /*
 =================================================
@@ -4301,6 +4926,10 @@ const alternarExtra =
                 }
             )
     );
+
+    // Renova o vencimento da proposta
+    // para sete dias à frente.
+    renovarDataVencimento();
 
 };
     /*
@@ -4392,6 +5021,10 @@ const alternarExtra =
                     )
             );
 
+            // Renova o vencimento da proposta
+            // para sete dias à frente.
+            renovarDataVencimento();
+
         };
 
 
@@ -4467,7 +5100,11 @@ const alternarExtra =
 
                         }
                     )
-            );
+               );
+
+            // Renova o vencimento da proposta
+            // para sete dias à frente.
+            renovarDataVencimento();
 
         };
 
@@ -4557,6 +5194,10 @@ const alternarExtra =
                         }
                     )
             );
+
+            // Renova o vencimento da proposta
+            // para sete dias à frente.
+            renovarDataVencimento();
 
         };
 
@@ -4750,8 +5391,11 @@ if (
                     )
             );
 
-        };
+            // Renova o vencimento da proposta
+            // para sete dias à frente.
+            renovarDataVencimento();
 
+        };
 
     /*
     =================================================
@@ -4853,6 +5497,10 @@ if (
                         }
                     )
             );
+
+            // Renova o vencimento da proposta
+            // para sete dias à frente.
+            renovarDataVencimento();
 
         };
 
@@ -5539,6 +6187,10 @@ const selecionarItemComplemento =
                 )
         );
 
+        // Renova o vencimento da proposta
+        // para sete dias à frente.
+        renovarDataVencimento();
+
     };
    /*
 =================================================
@@ -5694,7 +6346,11 @@ const selecionarComplexidadeComplemento =
 
                     }
                 )
-        );
+          );
+
+        // Renova o vencimento da proposta
+        // para sete dias à frente.
+        renovarDataVencimento();
 
     };
 
@@ -5797,6 +6453,10 @@ const selecionarComplexidadeComplemento =
                         }
                     )
             );
+
+            // Renova o vencimento da proposta
+            // para sete dias à frente.
+            renovarDataVencimento();
 
         };
 
@@ -5912,6 +6572,10 @@ const selecionarComplexidadeComplemento =
                         }
                     )
             );
+
+            // Renova o vencimento da proposta
+            // para sete dias à frente.
+            renovarDataVencimento();
 
         };
 
@@ -7399,16 +8063,7 @@ ${novoCronograma}`;
     const gerarPdfOrcamento = async () => {
 
         try {
-if (
-    statusSalvo !== "aprovado" ||
-    orcamento.status !== "aprovado"
-) {
-    mostrarAviso(
-        "A exportação do PDF só está disponível para orçamentos aprovados."
-    );
 
-    return;
-}
             const itensComDados =
                 ambientesCalculados.some(
                     ambiente =>
@@ -8849,6 +9504,9 @@ doc.save(
         }
 
         try {
+
+            await garantirCidadeEBairroNoBanco(orcamento.cidade, orcamento.bairro);
+
             setSalvando(true);
             setErroBase("");
 
@@ -8908,8 +9566,31 @@ const eraNovoOrcamento =
     arquiteto_empresa:
         orcamento.arquiteto_empresa || null,
 
+        cidade: orcamento.cidade || null,
+bairro: orcamento.bairro || null,
+
+        perfil_cliente:
+    orcamento.perfil_cliente || null,
+
+referencia:
+    orcamento.referencia || null,
+
+caminho_cliente:
+    orcamento.caminho_cliente || null,
+
+temperatura:
+    orcamento.temperatura || null,
+
+data_vencimento:
+    orcamento.data_vencimento
+        ? new Date(
+            `${orcamento.data_vencimento}T23:59:59`
+        ).toISOString()
+        : null,
+
     observacoes:
         orcamento.observacoes || null,
+
 
     status:
         statusValue(orcamento.status),
@@ -8953,6 +9634,28 @@ const eraNovoOrcamento =
 
     arquiteto_empresa:
         orcamento.arquiteto_empresa || null,
+
+        perfil_cliente:
+    orcamento.perfil_cliente || null,
+
+referencia:
+    orcamento.referencia || null,
+
+caminho_cliente:
+    orcamento.caminho_cliente || null,
+
+temperatura:
+    orcamento.temperatura || null,
+
+    cidade: orcamento.cidade || null,
+bairro: orcamento.bairro || null,
+
+data_vencimento:
+    orcamento.data_vencimento
+        ? new Date(
+            `${orcamento.data_vencimento}T23:59:59`
+        ).toISOString()
+        : null,
 
     observacoes:
         orcamento.observacoes || null,
@@ -9759,58 +10462,90 @@ const deveCriarNovaVersao =
         }
     };
 
-    const orcamentosFiltrados =
-    listaOrcamentos.filter(item => {
+const orcamentosFiltrados = listaOrcamentos.filter(item => {
 
-        const pesquisa = normalizeText(pesquisaCliente);
+    const pesquisa = normalizeText(pesquisaCliente);
 
-        const cliente =
-            normalizeText(item.cliente || "");
+    const cliente =
+        normalizeText(item.cliente || "");
 
-        const nomeOrcamento =
-            normalizeText(item.nome || "");
+    const nomeOrcamento =
+        normalizeText(item.nome || "");
 
-        const nomeVendedor =
-            normalizeText(
-                item.vendedor_responsavel_nome || ""
-            );
-
-        return (
-            cliente.includes(pesquisa) ||
-            nomeOrcamento.includes(pesquisa) ||
-            nomeVendedor.includes(pesquisa)
+    const nomeVendedor =
+        normalizeText(
+            item.vendedor_responsavel_nome || ""
         );
 
-    });
+    // 👉 Entra exatamente aqui (substituindo o return antigo):
+    const correspondeTemperatura =
+        !filtroTemperatura ||
+        normalizeText(item.temperatura) === normalizeText(filtroTemperatura);
+
+    return correspondeTemperatura && (
+        cliente.includes(pesquisa) ||
+        nomeOrcamento.includes(pesquisa) ||
+        nomeVendedor.includes(pesquisa)
+    );
+
+});
+
 
 
 const colunasKanban = [
     {
-        status: "rascunho",
-        titulo: "Rascunho",
+        status: "estruturacao_proposta",
+        titulo: "Estruturação da proposta",
         descricao: "Orçamentos em elaboração"
     },
     {
         status: "em_analise",
         titulo: "Em análise",
-        descricao: "Aguardando aprovação"
+        descricao: "Aguardando análise da estrutura"
     },
     {
-        status: "aprovado",
-        titulo: "Aprovado",
-        descricao: "Orçamentos aprovados"
+        status: "revisao_proposta",
+        titulo: "Revisão da proposta",
+        descricao: "Ajustes solicitados"
     },
     {
-        status: "cancelado",
-        titulo: "Cancelado",
-        descricao: "Orçamentos cancelados"
+        status: "envio_proposta",
+        titulo: "Envio da proposta",
+        descricao: "Propostas prontas para envio"
+    },
+    {
+        status: "alinhamento",
+        titulo: "Alinhamento",
+        descricao: "Negociação com o cliente"
+    },
+    {
+        status: "fechamento",
+        titulo: "Fechamento",
+        descricao: "Preparação para conclusão"
+    },
+    {
+        status: "validacao_venda",
+        titulo: "Validação da venda",
+        descricao: "Conferência final do orçamento"
+    },
+    {
+        status: "ganhos",
+        titulo: "Ganhos",
+        descricao: "Orçamentos vendidos"
+    },
+    {
+        status: "perdidos",
+        titulo: "Perdidos",
+        descricao: "Orçamentos não convertidos"
     }
 ];
 
 const orcamentosPorStatus = colunasKanban.reduce(
     (grupos, coluna) => {
         grupos[coluna.status] = orcamentosFiltrados.filter(
-            item => statusValue(item.status) === coluna.status
+            item =>
+                String(item.status || "").trim().toLowerCase() ===
+                coluna.status
         );
 
         return grupos;
@@ -9976,41 +10711,44 @@ const orcamentosPorStatus = colunasKanban.reduce(
     </div>
 
 
-    <div className="orcamento-lista-filtros">
+  <div className="orcamento-lista-filtros" style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
 
-        <div className="orcamento-lista-pesquisa">
-
-            <FiSearch />
-
-            <input
-                type="text"
-                value={pesquisaCliente}
-                onChange={
-                    event =>
-                        setPesquisaCliente(
-                            event.target.value
-                        )
-                }
-                placeholder="Pesquisar por cliente, orçamento ou vendedor..."
-            />
-
-            {pesquisaCliente && (
-                <button
-                    type="button"
-                    className="orcamento-lista-pesquisa-limpar"
-                    onClick={
-                        () =>
-                            setPesquisaCliente("")
-                    }
-                    title="Limpar pesquisa"
-                >
-                    <FiX />
-                </button>
-            )}
-
-        </div>
-
+    <div className="orcamento-lista-pesquisa" style={{ flex: 1 }}>
+        <FiSearch />
+        <input
+            type="text"
+            value={pesquisaCliente}
+            onChange={event => setPesquisaCliente(event.target.value)}
+            placeholder="Pesquisar por cliente, orçamento ou vendedor..."
+        />
+        {pesquisaCliente && (
+            <button
+                type="button"
+                className="orcamento-lista-pesquisa-limpar"
+                onClick={() => setPesquisaCliente("")}
+                title="Limpar pesquisa"
+            >
+                <FiX />
+            </button>
+        )}
     </div>
+
+    {/* 👉 Seletor para filtrar os cards pela temperatura */}
+    <select
+        value={filtroTemperatura}
+        onChange={e => setFiltroTemperatura(e.target.value)}
+        style={{ padding: "8px 12px", borderRadius: "6px", border: "1px solid #d1d5db" }}
+    >
+        <option value="">Todas as temperaturas</option>
+        {OPCOES_TEMPERATURA.map(temp => (
+            <option key={temp} value={temp}>
+                Temperatura: {temp}
+            </option>
+        ))}
+    </select>
+
+</div>
+    
 
                   
 {carregandoLista && listaOrcamentos.length === 0 ? (
@@ -10077,151 +10815,885 @@ const orcamentosPorStatus = colunasKanban.reduce(
 
                     <div className="orcamento-kanban-cartoes">
 
-                        {itens.length === 0 ? (
+                                               {itens.length === 0 ? (
                             <div className="orcamento-kanban-vazio">
                                 Nenhum orçamento nesta fase.
                             </div>
                         ) : (
-                            itens.map(row => (
-                                <article
-    key={row.id}
-    className={`
-        orcamento-kanban-card
-        ${orcamentoArrastadoId === row.id ? "orcamento-kanban-card-arrastando" : ""}
-        ${orcamentoMovendoId === row.id ? "orcamento-kanban-card-movendo" : ""}
-    `}
-    draggable={!orcamentoMovendoId}
-    onDragStart={event =>
-        iniciarArrasteOrcamento(event, row)
-    }
-    onDragEnd={() => {
-        setOrcamentoArrastadoId(null);
-        setColunaEmDestaque(null);
-    }}
->
+                            itens.map(row => {
+                                const vencido = estaVencido(
+                                    row.data_vencimento,
+                                    row.status
+                                );
+                                const textoRestante = obterTextoTempoRestante(
+                                    row.data_vencimento,
+                                    row.status
+                                );
 
-                                    <div className="orcamento-kanban-card-topo">
+                                return (
+                                    <article
 
-                                        <span className="orcamento-kanban-codigo">
-                                            {row.codigo || "Sem código"}
-                                        </span>
+                key={row.id}
+                style={
+                    vencido
+                        ? {
+                              border: "2px solid #dc2626",
+                              backgroundColor: "#fef2f2"
+                          }
+                        : {}
+                }
+                className={`
+                    orcamento-kanban-card
+                    ${orcamentoArrastadoId === row.id ? "orcamento-kanban-card-arrastando" : ""}
+                    ${orcamentoMovendoId === row.id ? "orcamento-kanban-card-movendo" : ""}
+                `}
+                draggable={!orcamentoMovendoId}
+                onDragStart={event =>
+                    iniciarArrasteOrcamento(event, row)
+                }
+                onDragEnd={() => {
+                    setOrcamentoArrastadoId(null);
+                    setColunaEmDestaque(null);
+                }}
+            >
 
-                                        <span className="orcamento-lista-versao">
-                                            V{row.versao_atual || 1}
-                                        </span>
+                {/* TEMPERATURA E VENCIMENTO */}
+                <div
+                    style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "8px",
+                        marginBottom: "10px",
+                        paddingBottom: "10px",
+                        borderBottom: "1px solid #e5e7eb"
+                    }}
+                >
+                    {/* Linha 1: Checklist de Temperatura */}
+                    <div
+                        style={{
+                            display: "flex",
+                            gap: "10px",
+                            fontSize: "12px",
+                            flexWrap: "wrap"
+                        }}
+                    >
+                        {OPCOES_TEMPERATURA.map(temp => (
+                            <label
+                                key={temp}
+                                style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "4px",
+                                    cursor: "pointer",
+                                    fontWeight:
+                                        normalizeText(row.temperatura) === normalizeText(temp)
+                                            ? "bold"
+                                            : "normal"
+                                }}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={
+                                        normalizeText(row.temperatura) === normalizeText(temp)
+                                    }
+                                    onChange={async () => {
+                                        await supabase
+                                            .from("orcamentos")
+                                            .update({
+                                                temperatura: temp,
+                                                data_vencimento: `${obterDataVencimentoPadrao()}T23:59:59`
+                                            })
+                                            .eq("id", row.id);
 
-                                    </div>
+                                        await carregarListaOrcamentos();
+                                    }}
+                                />
+                                <span>{temp}</span>
+                            </label>
+                        ))}
+                    </div>
 
-                                    <h4>
-                                        {row.nome || "Orçamento sem nome"}
-                                    </h4>
+                    {/* Linha 2: "Vence em" + Data + Contador "Restam X dias" */}
+                    <div
+                        style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "6px",
+                            flexWrap: "wrap",
+                            fontSize: "11px"
+                        }}
+                    >
+                        <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                            <span style={{ color: "#765c4a", fontWeight: 700 }}>
+                                Vence em:
+                            </span>
+                            <input
+                                type="date"
+                                value={
+                                    row.data_vencimento
+                                        ? String(row.data_vencimento).slice(0, 10)
+                                        : ""
+                                }
+                                title="Data de vencimento"
+                                onChange={async e => {
+                                    if (!e.target.value) return;
 
-                                    <div className="orcamento-kanban-dados">
+                                    await supabase
+                                        .from("orcamentos")
+                                        .update({
+                                            data_vencimento: `${e.target.value}T23:59:59`
+                                        })
+                                        .eq("id", row.id);
 
-                                        <div>
-                                            <span>Cliente</span>
-                                            <strong>{row.cliente || "—"}</strong>
-                                        </div>
+                                    await carregarListaOrcamentos();
+                                }}
+                            />
+                        </div>
 
-                                        <div>
-                                            <span>Arquiteto / Empresa</span>
-                                            <strong>{row.arquiteto_empresa || "—"}</strong>
-                                        </div>
+                        {textoRestante && (
+                            <span
+                                style={
+                                    vencido
+                                        ? {
+                                              background: "#dc2626",
+                                              color: "#fff",
+                                              padding: "3px 7px",
+                                              borderRadius: "5px",
+                                              fontWeight: "bold",
+                                              fontSize: "10px"
+                                          }
+                                        : {
+                                              background: "#f3e5d2",
+                                              color: "#7f4d16",
+                                              padding: "3px 7px",
+                                              borderRadius: "5px",
+                                              fontWeight: "bold",
+                                              fontSize: "10px"
+                                          }
+                                }
+                            >
+                                {textoRestante}
+                            </span>
+                        )}
+                    </div>
+                </div>
 
-                                        <div>
-                                            <span>Assistente responsável</span>
-                                            <strong>
-                                                {row.assistente_responsavel_nome || "—"}
-                                            </strong>
-                                        </div>
 
-                                        <div>
-                                            <span>Vendedor responsável</span>
-                                            <strong>
-                                                {row.vendedor_responsavel_nome || "—"}
-                                            </strong>
-                                        </div>
+            {/* TOPO */}
+            <div className="orcamento-kanban-card-topo">
 
-                                    </div>
+                <span className="orcamento-kanban-codigo">
+                    {row.codigo || "Sem código"}
+                </span>
 
-                                    <div className="orcamento-kanban-valores">
+                <span className="orcamento-lista-versao">
+                    V{row.versao_atual || 1}
+                </span>
 
-                                        <div>
-                                            <span>Valor mínimo</span>
-                                            <strong>
-                                                {money(row.valor_minimo_total)}
-                                            </strong>
-                                        </div>
+            </div>
 
-                                        <div>
-    <span>Preço final</span>
-    <strong>
-        {money(
-            Number(row.preco_final_todos_total) > 0
-                ? row.preco_final_todos_total
-                : row.preco_final_total
-        )}
-    </strong>
-</div>
+            <h4>
+                {row.nome || "Orçamento sem nome"}
+            </h4>
 
-                                    </div>
+            {/* DADOS */}
+            <div className="orcamento-kanban-dados">
 
-                                    <div className="orcamento-kanban-atualizacao">
-                                        Atualizado em{" "}
-                                        {row.updated_at
-                                            ? new Date(row.updated_at).toLocaleString(
-                                                "pt-BR",
-                                                {
-                                                    day: "2-digit",
-                                                    month: "2-digit",
-                                                    year: "numeric",
-                                                    hour: "2-digit",
-                                                    minute: "2-digit"
-                                                }
-                                            )
-                                            : "—"}
-                                    </div>
+                <div>
+                    <span>Cliente</span>
+                    <strong>{row.cliente || "—"}</strong>
+                </div>
 
-                                    <div className="orcamento-kanban-acoes">
+                <div>
+                    <span>Arquiteto / Empresa</span>
+                    <strong>{row.arquiteto_empresa || "—"}</strong>
+                </div>
 
-                                        <button
-                                            type="button"
-                                            className="orcamento-lista-editar"
-                                            onClick={() => editarOrcamento(row)}
-                                            title="Editar orçamento"
-                                        >
-                                            <FiEdit2 />
-                                            Editar
-                                        </button>
+                <div>
+                    
+                    <strong>
+                        {row.assistente_responsavel_nome || "—"}
+                    </strong>
+                </div>
 
-                                        <button
-                                            type="button"
-                                            className="orcamento-lista-excluir"
-                                            onClick={() => excluirOrcamento(row)}
-                                            title="Excluir orçamento"
-                                        >
-                                            <FiTrash2 />
-                                        </button>
+                <div>
+                    <span>Vendedor responsável</span>
+                    <strong>
+                        {row.vendedor_responsavel_nome || "—"}
+                    </strong>
+                </div>
 
-                                    </div>
+                <div>
+                    <span>Cidade / Bairro</span>
+                    <strong>
+                        {[row.cidade, row.bairro]
+                            .filter(Boolean)
+                            .join(" — ") || "—"}
+                    </strong>
+                </div>
 
-                                </article>
-                            ))
+            </div>
+
+            {/* VALORES */}
+            <div className="orcamento-kanban-valores">
+
+                <div>
+                    <span>Valor mínimo</span>
+                    <strong>
+                        {money(row.valor_minimo_total)}
+                    </strong>
+                </div>
+
+                <div>
+                    <span>Preço final</span>
+                    <strong>
+                        {money(
+                            Number(row.preco_final_todos_total) > 0
+                                ? row.preco_final_todos_total
+                                : row.preco_final_total
+                        )}
+                    </strong>
+                </div>
+
+            </div>
+
+            {/* ATUALIZAÇÃO */}
+            <div className="orcamento-kanban-atualizacao">
+                Atualizado em{" "}
+                {row.updated_at
+                    ? new Date(row.updated_at).toLocaleString(
+                          "pt-BR",
+                          {
+                              day: "2-digit",
+                              month: "2-digit",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit"
+                          }
+                      )
+                    : "—"}
+            </div>
+
+            {/* AÇÕES */}
+            <div className="orcamento-kanban-acoes">
+
+                <button
+                    type="button"
+                    className="orcamento-lista-editar"
+                    onClick={async () => {
+                        setCardDetalhes({
+                            ...row,
+                            data_vencimento: row.data_vencimento
+                                ? String(row.data_vencimento).slice(0, 10)
+                                : ""
+                        });
+
+                        setAbaCardDetalhes("info");
+                        setEditandoHistoricoId(null)
+                        setCarregandoHistorico(true);
+
+                        const { data } = await supabase
+                            .from("orcamento_historico_fases")
+                            .select("*")
+                            .eq("orcamento_id", row.id)
+                            .order("created_at", {
+                                ascending: false
+                            });
+
+                        setHistoricoCard(data || []);
+                        setCarregandoHistorico(false);
+                    }}
+                    title="Abrir informações, histórico e comentários"
+                >
+                    Informações
+                </button>
+
+                <button
+                    type="button"
+                    className="orcamento-lista-editar"
+                    onClick={() => editarOrcamento(row)}
+                    title="Abrir planilha do orçamento"
+                >
+                    <FiEdit2 />
+                    Planilha
+                </button>
+
+                <button
+                    type="button"
+                    className="orcamento-lista-excluir"
+                    onClick={() => excluirOrcamento(row)}
+                    title="Excluir orçamento"
+                >
+                    <FiTrash2 />
+                </button>
+
+            </div>
+
+                                                            </article>
+                                );
+                            })
                         )}
 
                     </div>
+
+
 
                 </section>
             );
         })}
 
     </div>
+    
 )}
 </section>
+                {modalNovoOrcamentoAberto && (
+                    <div className="orcamento-modal-overlay">
+                        <div className="orcamento-modal" style={{ maxWidth: "720px", width: "95%", maxHeight: "90vh", overflowY: "auto" }}>
+                            <h3>Novo Orçamento — Informações Iniciais</h3>
+                            <form onSubmit={confirmarCriacaoInicialOrcamento} className="orcamento-form-grid">
+                                <div className="orcamento-field">
+                                    <label>Nome do orçamento *</label>
+                                    <input type="text" required value={dadosNovoOrcamento.nome} onChange={e => setDadosNovoOrcamento(p => ({ ...p, nome: e.target.value }))} />
+                                </div>
+                                <div className="orcamento-field">
+                                    <label>Cliente</label>
+                                    <input type="text" value={dadosNovoOrcamento.cliente} onChange={e => setDadosNovoOrcamento(p => ({ ...p, cliente: e.target.value }))} />
+                                </div>
+                                <div className="orcamento-field">
+                                    <label>Vendedor responsável</label>
+                                    <select value={dadosNovoOrcamento.vendedor_responsavel_id} onChange={e => setDadosNovoOrcamento(p => ({ ...p, vendedor_responsavel_id: e.target.value }))}>
+                                        <option value="">Selecione o vendedor</option>
+                                        {usuariosResponsaveis.map(u => <option key={u.id} value={u.id}>{u.nome || u.username || u.email}</option>)}
+                                    </select>
+                                </div>
+                                <div className="orcamento-field">
+                                    <label>Arquiteto / Empresa</label>
+                                    <select
+                                        value={arquitetoManualNovo ? "__manual__" : dadosNovoOrcamento.arquiteto_empresa}
+                                        onChange={e => {
+                                            if (e.target.value === "__manual__") {
+                                                setArquitetoManualNovo(true);
+                                                setDadosNovoOrcamento(p => ({ ...p, arquiteto_empresa: "" }));
+                                            } else {
+                                                setArquitetoManualNovo(false);
+                                                setDadosNovoOrcamento(p => ({ ...p, arquiteto_empresa: e.target.value }));
+                                            }
+                                        }}
+                                    >
+                                        <option value="">Selecione</option>
+                                        {arquitetosParceiros.map(u => {
+                                            const nome = u.nome || u.username || u.email;
+                                            return <option key={u.id} value={nome}>{nome}</option>;
+                                        })}
+                                        <option value="__manual__">Outro / não cadastrado</option>
+                                    </select>
+                                    {arquitetoManualNovo && (
+                                        <input type="text" placeholder="Digite o nome do arquiteto/empresa" value={dadosNovoOrcamento.arquiteto_empresa} onChange={e => setDadosNovoOrcamento(p => ({ ...p, arquiteto_empresa: e.target.value }))} />
+                                    )}
+                                </div>
+                                <div className="orcamento-field">
+                                    <label>Perfil do cliente</label>
+                                    <select value={dadosNovoOrcamento.perfil_cliente} onChange={e => setDadosNovoOrcamento(p => ({ ...p, perfil_cliente: e.target.value }))}>
+                                        <option value="">Selecione</option>
+                                        {OPCOES_PERFIL_CLIENTE.map(op => <option key={op} value={op}>{op}</option>)}
+                                    </select>
+                                </div>
+                                <div className="orcamento-field">
+                                    <label>Referência</label>
+                                    <select value={dadosNovoOrcamento.referencia} onChange={e => setDadosNovoOrcamento(p => ({ ...p, referencia: e.target.value }))}>
+                                        <option value="">Selecione</option>
+                                        {OPCOES_REFERENCIA.map(op => <option key={op} value={op}>{op}</option>)}
+                                    </select>
+                                </div>
+                                <div className="orcamento-field">
+                                    <label>Caminho do cliente</label>
+                                    <select value={dadosNovoOrcamento.caminho_cliente} onChange={e => setDadosNovoOrcamento(p => ({ ...p, caminho_cliente: e.target.value }))}>
+                                        <option value="">Selecione</option>
+                                        {OPCOES_CAMINHO_CLIENTE.map(op => <option key={op} value={op}>{op}</option>)}
+                                    </select>
+                                </div>
+                                <div className="orcamento-field">
+                                    <label>Cidade (selecione ou digite para cadastrar)</label>
+                                    <input type="text" list="lista-cidades-orcamento" value={dadosNovoOrcamento.cidade} onChange={e => setDadosNovoOrcamento(p => ({ ...p, cidade: e.target.value }))} placeholder="Digite ou escolha a cidade..." />
+                                    <datalist id="lista-cidades-orcamento">
+                                        {cidadesDisponiveis.map(c => <option key={c.id} value={c.nome} />)}
+                                    </datalist>
+                                </div>
+                                <div className="orcamento-field">
+                                    <label>Bairro (selecione ou digite para cadastrar)</label>
+                                    <input type="text" list="lista-bairros-orcamento" value={dadosNovoOrcamento.bairro} onChange={e => setDadosNovoOrcamento(p => ({ ...p, bairro: e.target.value }))} placeholder="Digite ou escolha o bairro..." />
+                                    <datalist id="lista-bairros-orcamento">
+                                        {bairrosDisponiveis.filter(b => !dadosNovoOrcamento.cidade || normalizeText(b.cidade_nome) === normalizeText(dadosNovoOrcamento.cidade)).map(b => <option key={b.id} value={b.nome} />)}
+                                    </datalist>
+                                </div>
+                                <div className="orcamento-modal-acoes" style={{ gridColumn: "1 / -1" }}>
+                                    <button type="button" className="orcamento-modal-cancelar" onClick={() => setModalNovoOrcamentoAberto(false)}>Cancelar</button>
+                                    <button type="submit" className="orcamento-modal-confirmar">Gerar Orçamento</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                )}
+                                {modalFase && (
+                    <div className="orcamento-modal-overlay">
+                        <div className="orcamento-modal" style={{ maxWidth: "640px", width: "95%", maxHeight: "90vh", overflowY: "auto" }}>
+                            <div className="orcamento-modal-header">
+                                <h3>Fase: {statusLabel(modalFase.faseDestino)}</h3>
+                                <button type="button" className="orcamento-modal-fechar" onClick={() => setModalFase(null)}>
+                                    <FiX />
+                                </button>
+                            </div>
+
+                            <form onSubmit={confirmarFormularioFase} className="orcamento-fase-form">
+                                {modalFase.faseDestino === "em_analise" && (
+                                    <>
+                                        <label>Você aprova a estrutura do orçamento?</label>
+                                        <select value={formFase.aprova_estrutura} onChange={e => setFormFase(p => ({ ...p, aprova_estrutura: e.target.value }))}>
+                                            <option value="Sim">Sim</option>
+                                            <option value="Não">Não</option>
+                                        </select>
+                                        {formFase.aprova_estrutura === "Não" && (
+                                            <>
+                                                <label>O que precisa ser revisado? *</label>
+                                                <textarea rows={6} value={formFase.motivo_revisao} onChange={e => setFormFase(p => ({ ...p, motivo_revisao: e.target.value }))} />
+                                            </>
+                                        )}
+                                    </>
+                                )}
+
+                                {modalFase.faseDestino === "envio_proposta" && (
+                                    <>
+                                        <label>O orçamento foi enviado por qual canal? *</label>
+                                        <input type="text" value={formFase.canal_envio} onChange={e => setFormFase(p => ({ ...p, canal_envio: e.target.value }))} />
+                                        <label>A quem o orçamento foi enviado? *</label>
+                                        <input type="text" value={formFase.destinatario_envio} onChange={e => setFormFase(p => ({ ...p, destinatario_envio: e.target.value }))} />
+                                    </>
+                                )}
+
+                                {modalFase.faseDestino === "alinhamento" && (
+                                    <>
+                                        <label>Condições de pagamento</label>
+                                        <select value={formFase.condicao_pagamento} onChange={e => setFormFase(p => ({ ...p, condicao_pagamento: e.target.value }))}>
+                                            {FORMAS_PAGAMENTO.map(fp => <option key={fp} value={fp}>{fp}</option>)}
+                                        </select>
+                                        <label>Parcelamento</label>
+                                        <select value={formFase.parcelamento} onChange={e => setFormFase(p => ({ ...p, parcelamento: e.target.value }))}>
+                                            <option value="Não">Não</option>
+                                            <option value="Sim">Sim</option>
+                                        </select>
+                                        {formFase.parcelamento === "Sim" && (
+                                            <>
+                                                <label>Número de parcelas</label>
+                                                <select value={formFase.parcelas} onChange={e => setFormFase(p => ({ ...p, parcelas: e.target.value }))}>
+                                                    {Array.from({ length: 11 }, (_, i) => `${i + 2}x`).map(p => <option key={p} value={p}>{p}</option>)}
+                                                </select>
+                                            </>
+                                        )}
+                                        <label>Detalhes</label>
+                                        <textarea rows={4} value={formFase.detalhes_alinhamento} onChange={e => setFormFase(p => ({ ...p, detalhes_alinhamento: e.target.value }))} />
+                                    </>
+                                )}
+
+                                {modalFase.faseDestino === "fechamento" && (
+                                    <>
+                                        <label>Data prevista para entrega do projeto</label>
+                                        <input type="date" value={formFase.data_entrega_projeto} onChange={e => setFormFase(p => ({ ...p, data_entrega_projeto: e.target.value }))} />
+                                        <label>Previsão de medição - Piso/Forro</label>
+                                        <input type="date" value={formFase.previsao_medicao_piso_forro} onChange={e => setFormFase(p => ({ ...p, previsao_medicao_piso_forro: e.target.value }))} />
+                                        <label>Previsão de medição - Bancadas</label>
+                                        <input type="date" value={formFase.previsao_medicao_bancadas} onChange={e => setFormFase(p => ({ ...p, previsao_medicao_bancadas: e.target.value }))} />
+                                        <label>A reunião de onboarding deve acontecer?</label>
+                                        <select value={formFase.reuniao_onboarding} onChange={e => setFormFase(p => ({ ...p, reuniao_onboarding: e.target.value }))}>
+                                            <option value="Sim">Sim</option>
+                                            <option value="Não">Não</option>
+                                        </select>
+                                        <label>Motivo ({formFase.reuniao_onboarding}) *</label>
+                                        <textarea rows={3} value={formFase.motivo_onboarding} onChange={e => setFormFase(p => ({ ...p, motivo_onboarding: e.target.value }))} />
+                                        <label>Quem deverá receber o cronograma e os relatórios</label>
+                                        <input type="text" value={formFase.destinatario_cronograma} onChange={e => setFormFase(p => ({ ...p, destinatario_cronograma: e.target.value }))} />
+                                        <label>Observação para produção</label>
+                                        <textarea rows={4} value={formFase.observacao_producao} onChange={e => setFormFase(p => ({ ...p, observacao_producao: e.target.value }))} />
+                                    </>
+                                )}
+
+                                {modalFase.faseDestino === "validacao_venda" && (
+                                    <div className="orcamento-checklist-validacao">
+                                        {CHECKLIST_VALIDACAO_VENDA.map(item => (
+                                            <label key={item}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={Boolean(formFase.checklist?.[item])}
+                                                    onChange={e => setFormFase(p => ({ ...p, checklist: { ...p.checklist, [item]: e.target.checked } }))}
+                                                />
+                                                <span>{item}</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                )}
+
+                                <div className="orcamento-modal-acoes" style={{ marginTop: "16px" }}>
+                                    <button type="button" className="orcamento-modal-cancelar" onClick={() => setModalFase(null)}>Cancelar</button>
+                                    {modalFase.faseDestino === "validacao_venda" ? (
+                                        <>
+                                            <button type="button" style={{ background: "#dc2626", color: "#fff", border: "1px solid #dc2626" }} onClick={e => confirmarFormularioFase(e, "revisar")}>Revisar</button>
+                                            <button type="submit" className="orcamento-modal-confirmar">Confirmar</button>
+                                        </>
+                                    ) : (
+                                        <button type="submit" className="orcamento-modal-confirmar">Salvar e Avançar</button>
+                                    )}
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                )}
+
+                
+                {cardDetalhes && (
+                    <div className="orcamento-modal-overlay">
+                        <div className="orcamento-modal" style={{ maxWidth: "760px", width: "95%", maxHeight: "90vh", overflowY: "auto" }}>
+                            <div className="orcamento-modal-header">
+    <h3>{cardDetalhes.nome}</h3>
+    <button
+        type="button"
+        className="orcamento-modal-fechar"
+        onClick={() => setCardDetalhes(null)}
+    >
+        <FiX />
+    </button>
+</div>
+
+<div className="orcamento-modal-tabs">
+    <button
+        type="button"
+        className={abaCardDetalhes === "info" ? "ativo" : ""}
+        onClick={() => setAbaCardDetalhes("info")}
+    >
+        Informações
+    </button>
+    <button
+        type="button"
+        className={abaCardDetalhes === "historico" ? "ativo" : ""}
+        onClick={() => setAbaCardDetalhes("historico")}
+    >
+        Informações Preenchidas (Fases)
+    </button>
+    <button
+        type="button"
+        className={abaCardDetalhes === "comentarios" ? "ativo" : ""}
+        onClick={() => setAbaCardDetalhes("comentarios")}
+    >
+        Comentários
+    </button>
+</div>
+                            {abaCardDetalhes === "info" && (
+                                <form
+                                    onSubmit={async (e) => {
+                                        e.preventDefault();
+                                        await garantirCidadeEBairroNoBanco(cardDetalhes.cidade, cardDetalhes.bairro);
+                                        const novaData = obterDataVencimentoPadrao();
+                                        await supabase.from("orcamentos").update({
+                                            nome: cardDetalhes.nome,
+                                            cliente: cardDetalhes.cliente,
+                                            vendedor_responsavel_id: cardDetalhes.vendedor_responsavel_id || null,
+                                            arquiteto_empresa: cardDetalhes.arquiteto_empresa || null,
+                                            perfil_cliente: cardDetalhes.perfil_cliente || null,
+                                            referencia: cardDetalhes.referencia || null,
+                                            caminho_cliente: cardDetalhes.caminho_cliente || null,
+                                            cidade: cardDetalhes.cidade || null,
+                                            bairro: cardDetalhes.bairro || null,
+                                            temperatura: cardDetalhes.temperatura || null,
+                                            data_vencimento: `${novaData}T23:59:59`
+                                        }).eq("id", cardDetalhes.id);
+                                        await carregarListaOrcamentos();
+                                        mostrarAviso("Informações atualizadas e vencimento renovado para 7 dias.", "sucesso");
+                                    }}
+                                    className="orcamento-form-grid"
+                                >
+                                    <div className="orcamento-field"><label>Nome</label><input value={cardDetalhes.nome || ""} onChange={e => setCardDetalhes(p => ({ ...p, nome: e.target.value }))} /></div>
+                                    <div className="orcamento-field"><label>Cliente</label><input value={cardDetalhes.cliente || ""} onChange={e => setCardDetalhes(p => ({ ...p, cliente: e.target.value }))} /></div>
+                                    <div className="orcamento-field">
+                                        <label>Vendedor responsável</label>
+                                        <select value={cardDetalhes.vendedor_responsavel_id || ""} onChange={e => setCardDetalhes(p => ({ ...p, vendedor_responsavel_id: e.target.value }))}>
+                                            <option value="">Selecione</option>
+                                            {usuariosResponsaveis.map(u => <option key={u.id} value={u.id}>{u.nome || u.username || u.email}</option>)}
+                                        </select>
+                                    </div>
+                                    <div className="orcamento-field"><label>Arquiteto / Empresa</label><input value={cardDetalhes.arquiteto_empresa || ""} onChange={e => setCardDetalhes(p => ({ ...p, arquiteto_empresa: e.target.value }))} /></div>
+                                    <div className="orcamento-field"><label>Cidade</label><input list="lista-cidades-orcamento" value={cardDetalhes.cidade || ""} onChange={e => setCardDetalhes(p => ({ ...p, cidade: e.target.value }))} /></div>
+                                    <div className="orcamento-field"><label>Bairro</label><input list="lista-bairros-orcamento" value={cardDetalhes.bairro || ""} onChange={e => setCardDetalhes(p => ({ ...p, bairro: e.target.value }))} /></div>
+                                    <div className="orcamento-field">
+                                        <label>Perfil do cliente</label>
+                                        <select value={cardDetalhes.perfil_cliente || ""} onChange={e => setCardDetalhes(p => ({ ...p, perfil_cliente: e.target.value }))}>
+                                            <option value="">Selecione</option>
+                                            {OPCOES_PERFIL_CLIENTE.map(op => <option key={op} value={op}>{op}</option>)}
+                                        </select>
+                                    </div>
+                                    <div className="orcamento-field">
+                                        <label>Referência</label>
+                                        <select value={cardDetalhes.referencia || ""} onChange={e => setCardDetalhes(p => ({ ...p, referencia: e.target.value }))}>
+                                            <option value="">Selecione</option>
+                                            {OPCOES_REFERENCIA.map(op => <option key={op} value={op}>{op}</option>)}
+                                        </select>
+                                    </div>
+                                    <div className="orcamento-field">
+                                        <label>Caminho do cliente</label>
+                                        <select value={cardDetalhes.caminho_cliente || ""} onChange={e => setCardDetalhes(p => ({ ...p, caminho_cliente: e.target.value }))}>
+                                            <option value="">Selecione</option>
+                                            {OPCOES_CAMINHO_CLIENTE.map(op => <option key={op} value={op}>{op}</option>)}
+                                        </select>
+                                    </div>
+
+                                    <div className="orcamento-field">
+    <label>Cidade</label>
+    <input
+        type="text"
+        list="lista-cidades-editor"
+        placeholder="Digite ou escolha a cidade..."
+        value={orcamento.cidade || ""}
+        onChange={event => atualizarCampo("cidade", event.target.value)}
+    />
+    <datalist id="lista-cidades-editor">
+        {cidadesDisponiveis.map(c => (
+            <option key={c.id} value={c.nome} />
+        ))}
+    </datalist>
+</div>
+
+<div className="orcamento-field">
+    <label>Bairro</label>
+    <input
+        type="text"
+        list="lista-bairros-editor"
+        placeholder="Digite ou escolha o bairro..."
+        value={orcamento.bairro || ""}
+        onChange={event => atualizarCampo("bairro", event.target.value)}
+    />
+    <datalist id="lista-bairros-editor">
+        {bairrosDisponiveis
+            .filter(b => !orcamento.cidade || normalizeText(b.cidade_nome) === normalizeText(orcamento.cidade))
+            .map(b => (
+                <option key={b.id} value={b.nome} />
+            ))}
+    </datalist>
+</div>
+                                    <div className="orcamento-modal-acoes" style={{ gridColumn: "1 / -1" }}>
+                                        <button type="submit" className="orcamento-modal-confirmar">Salvar Alterações</button>
+                                    </div>
+                                </form>
+                            )}
+                                                                      {abaCardDetalhes === "historico" && (
+                                <div className="orcamento-historico-lista">
+                                    {carregandoHistorico ? (
+                                        <p>Carregando...</p>
+                                    ) : historicoCard.filter(r => r.dados_preenchidos && Object.keys(r.dados_preenchidos).length > 0).length === 0 ? (
+                                        <p className="orcamento-historico-vazio">Nenhum formulário de fase preenchido até o momento.</p>
+                                    ) : (
+                                        historicoCard
+                                            .filter(reg => reg.dados_preenchidos && Object.keys(reg.dados_preenchidos).length > 0)
+                                            .map(reg => {
+                                                const estaEditando = editandoHistoricoId === reg.id;
+
+                                                return (
+                                                    <div key={reg.id} className="orcamento-historico-item">
+                                                        <div className="orcamento-historico-topo">
+                                                            <strong>Fase: {reg.fase_destino}</strong>
+                                                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                                                <span>
+                                                                    Por <strong>{reg.autor_nome || "Sistema"}</strong> em{" "}
+                                                                    {new Date(reg.created_at).toLocaleString("pt-BR")}
+                                                                </span>
+                                                                {!estaEditando && (
+                                                                    <button
+                                                                        type="button"
+                                                                        className="orcamento-lista-editar"
+                                                                        onClick={() => {
+                                                                            setEditandoHistoricoId(reg.id);
+                                                                            setDadosEdicaoHistorico({ ...reg.dados_preenchidos });
+                                                                        }}
+                                                                    >
+                                                                        <FiEdit2 /> Editar
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        </div>
+
+                                                        {estaEditando ? (
+                                                            <div className="orcamento-fase-form">
+                                                                {Object.entries(dadosEdicaoHistorico).map(([chave]) => {
+                                                                    const valorAtual = String(dadosEdicaoHistorico[chave] ?? "");
+                                                                    const atualizarCampoEdicao = novoValor =>
+                                                                        setDadosEdicaoHistorico(prev => ({ ...prev, [chave]: novoValor }));
+
+                                                                    if (chave === "Você aprova a estrutura do orçamento?" || chave === "Reunião de onboarding deve acontecer?") {
+                                                                        return (
+                                                                            <div key={chave}>
+                                                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+                                                                                <select value={valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)}>
+                                                                                    <option value="Sim">Sim</option>
+                                                                                    <option value="Não">Não</option>
+                                                                                </select>
+                                                                            </div>
+                                                                        );
+                                                                    }
+
+                                                                    if (chave === "Condições de pagamento") {
+                                                                        return (
+                                                                            <div key={chave}>
+                                                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+                                                                                <select value={valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)}>
+                                                                                    {FORMAS_PAGAMENTO.map(fp => <option key={fp} value={fp}>{fp}</option>)}
+                                                                                </select>
+                                                                            </div>
+                                                                        );
+                                                                    }
+                                                                    if (chave === "Parcelamento") {
+                                                                        const opcoesParcelamento = ["Não", ...Array.from({ length: 11 }, (_, i) => `Sim (${i + 2}x)`)];
+                                                                        return (
+                                                                            <div key={chave}>
+                                                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+                                                                                <select value={valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)}>
+                                                                                    {opcoesParcelamento.map(op => <option key={op} value={op}>{op}</option>)}
+                                                                                </select>
+                                                                            </div>
+                                                                        );
+                                                                    }
+
+                                                                    if (chave === "Checklist validado" || chave === "Itens conferidos") {
+                                                                        const selecionados = valorAtual && valorAtual !== "Nenhum" ? valorAtual.split(",").map(s => s.trim()) : [];
+                                                                        return (
+                                                                            <div key={chave}>
+                                                                                <label style={{ display: "block", marginBottom: "6px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+                                                                                <div className="orcamento-checklist-validacao">
+                                                                                    {CHECKLIST_VALIDACAO_VENDA.map(itemCheck => (
+                                                                                        <label key={itemCheck}>
+                                                                                            <input
+                                                                                                type="checkbox"
+                                                                                                checked={selecionados.includes(itemCheck)}
+                                                                                                onChange={e => {
+                                                                                                    const novaLista = e.target.checked
+                                                                                                        ? [...selecionados, itemCheck]
+                                                                                                        : selecionados.filter(i => i !== itemCheck);
+                                                                                                    atualizarCampoEdicao(novaLista.length ? novaLista.join(", ") : "Nenhum");
+                                                                                                }}
+                                                                                            />
+                                                                                            <span>{itemCheck}</span>
+                                                                                        </label>
+                                                                                    ))}
+                                                                                </div>
+                                                                            </div>
+                                                                        );
+                                                                    }
+
+                                                                    const ehData = chave.toLowerCase().includes("data") || chave.toLowerCase().includes("previsão");
+                                                                    const ehTextoLongo = valorAtual.length > 60 || /revisado|observa|detalhes|motivo/i.test(chave);
+
+                                                                    return (
+                                                                        <div key={chave}>
+                                                                            <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+                                                                            {ehTextoLongo ? (
+                                                                                <textarea rows={3} value={valorAtual === "—" ? "" : valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)} />
+                                                                            ) : (
+                                                                                <input type={ehData ? "date" : "text"} value={valorAtual === "—" ? "" : valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)} />
+                                                                            )}
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                                <div className="orcamento-modal-acoes" style={{ marginTop: "10px" }}>
+                                                                    <button type="button" className="orcamento-modal-cancelar" onClick={() => { setEditandoHistoricoId(null); setDadosEdicaoHistorico({}); }}>
+                                                                        Cancelar
+                                                                    </button>
+                                                                    <button type="button" className="orcamento-modal-confirmar" onClick={() => salvarEdicaoHistoricoFase(reg.id)}>
+                                                                        Salvar
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="orcamento-historico-campos">
+                                                                {Object.entries(reg.dados_preenchidos).map(([chave, valor]) => {
+                                                                    const strVal = String(valor ?? "");
+                                                                    const valorFormatado = /^\d{4}-\d{2}-\d{2}$/.test(strVal) ? strVal.split("-").reverse().join("/") : strVal;
+                                                                    return (
+                                                                        <div key={chave} className="orcamento-historico-linha">
+                                                                            <strong>{chave}:</strong> <span>{valorFormatado}</span>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })
+                                    )}
+                                </div>
+                            )}
+
+
+                                                          {abaCardDetalhes === "comentarios" && (
+                                <div className="orcamento-comentarios-area">
+                                    <div className="orcamento-comentario-form">
+                                        <textarea
+                                            rows={2}
+                                            placeholder="Escreva um comentário..."
+                                            value={novoComentarioCard}
+                                            onChange={e => setNovoComentarioCard(e.target.value)}
+                                        />
+                                        <button
+                                            type="button"
+                                            className="orcamento-modal-confirmar"
+                                            onClick={async () => {
+                                                if (!novoComentarioCard.trim()) return;
+                                                const autor = await obterUsuarioLogadoInfo();
+                                                await supabase.from("orcamento_historico_fases").insert({
+                                                    orcamento_id: cardDetalhes.id,
+                                                    fase_destino: statusLabel(cardDetalhes.status),
+                                                    tipo: "comentario",
+                                                    destaque_vermelho: false,
+                                                    comentario: novoComentarioCard.trim(),
+                                                    created_by: autor.id,
+                                                    autor_nome: autor.nome
+                                                });
+                                                await renovarVencimentoNoBanco(cardDetalhes.id);
+                                                setNovoComentarioCard("");
+                                                const { data } = await supabase
+                                                    .from("orcamento_historico_fases")
+                                                    .select("*")
+                                                    .eq("orcamento_id", cardDetalhes.id)
+                                                    .order("created_at", { ascending: false });
+                                                setHistoricoCard(data || []);
+                                                await carregarListaOrcamentos();
+                                            }}
+                                        >
+                                            Enviar
+                                        </button>
+                                    </div>
+
+                                    <div className="orcamento-comentarios-lista">
+                                        {historicoCard.filter(h => h.comentario).map(item => (
+                                            <div
+                                                key={item.id}
+                                                className={`orcamento-comentario-item ${item.destaque_vermelho ? "orcamento-comentario-revisao" : ""}`}
+                                            >
+                                                <div className="orcamento-comentario-meta">
+                                                    <strong>{item.autor_nome || "Usuário"}</strong>
+                                                    <span>
+                                                        {item.fase_destino} • {new Date(item.created_at).toLocaleString("pt-BR")}
+                                                    </span>
+                                                </div>
+                                                <p>{item.comentario}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
 
             </div>
         );
     }
+
 
     return (
 
@@ -10341,11 +11813,9 @@ const orcamentosPorStatus = colunasKanban.reduce(
                         onClick={
                             gerarPdfOrcamento
                         }
-                        disabled={
+            disabled={
     carregandoBase ||
     salvando ||
-    statusSalvo !== "aprovado" ||
-    orcamento.status !== "aprovado" ||
     !ambientesCalculados.some(
         ambiente =>
             ambiente.itens.some(
@@ -10504,12 +11974,98 @@ const orcamentosPorStatus = colunasKanban.reduce(
                         />
 
                     </div>
+<div className="orcamento-field">
+    <label>Perfil do cliente</label>
+
+    <select
+        value={orcamento.perfil_cliente || ""}
+        onChange={event =>
+            atualizarCampo("perfil_cliente", event.target.value)
+        }
+    >
+        <option value="">Selecione o perfil</option>
+        <option value="Profissional">Profissional</option>
+        <option value="Empresa direto">Empresa direto</option>
+        <option value="Cliente final com projeto">Cliente final com projeto</option>
+        <option value="Cliente final sem projeto">Cliente final sem projeto</option>
+    </select>
+</div>
+
+<div className="orcamento-field">
+    <label>Referência</label>
+
+    <select
+        value={orcamento.referencia || ""}
+        onChange={event =>
+            atualizarCampo("referencia", event.target.value)
+        }
+    >
+        <option value="">Selecione a referência</option>
+        <option value="Apartamento">Apartamento</option>
+        <option value="Casa">Casa</option>
+        <option value="Prédio">Prédio</option>
+        <option value="Clínica">Clínica</option>
+        <option value="Loja">Loja</option>
+        <option value="Escritório">Escritório</option>
+        <option value="Centro religioso">Centro religioso</option>
+        <option value="Clube">Clube</option>
+        <option value="Escola">Escola</option>
+    </select>
+</div>
+
+<div className="orcamento-field">
+    <label>Caminho do cliente</label>
+
+    <select
+        value={orcamento.caminho_cliente || ""}
+        onChange={event =>
+            atualizarCampo("caminho_cliente", event.target.value)
+        }
+    >
+        <option value="">Selecione a origem</option>
+        <option value="Instagram">Instagram</option>
+        <option value="Facebook">Facebook</option>
+        <option value="LinkedIn">LinkedIn</option>
+        <option value="Google">Google</option>
+        <option value="Cliente da Base">Cliente da Base</option>
+        <option value="Indicação">Indicação</option>
+        <option value="Network">Network</option>
+        <option value="Carteira Alfa">Carteira Alfa</option>
+    </select>
+</div>
+
+<div className="orcamento-field">
+    <label>Temperatura</label>
+
+    <select
+        value={orcamento.temperatura || ""}
+        onChange={event =>
+            atualizarCampo("temperatura", event.target.value)
+        }
+    >
+        <option value="">Selecione a temperatura</option>
+        <option value="Fria">Fria</option>
+        <option value="Morna">Morna</option>
+        <option value="Quente">Quente</option>
+    </select>
+</div>
+
+<div className="orcamento-field">
+    <label>Data de vencimento da proposta</label>
+
+    <input
+        type="date"
+        value={orcamento.data_vencimento || ""}
+        onChange={event =>
+            atualizarCampo("data_vencimento", event.target.value)
+        }
+    />
+</div>
+
                     <div className="orcamento-field">
                     <div className="orcamento-field">
 
-    <label>
-        Assistente responsável
-    </label>
+   
 
     <select
         value={

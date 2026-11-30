@@ -122,9 +122,9 @@ export default function Memorial() {
 
   const carregar = useCallback(async () => {
     setLoading(true); setErro("");
-    let quoteQuery = supabase.from("orcamentos")
+       let quoteQuery = supabase.from("orcamentos")
       .select("id,nome,codigo,cliente,status,assistente_responsavel_id,vendedor_responsavel_id")
-      .eq("status", "aprovado");
+      .eq("status", "ganhos");
     if (!admin) {
       quoteQuery = userId
         ? quoteQuery.or("vendedor_responsavel_id.eq." + userId + ",assistente_responsavel_id.eq." + userId)
@@ -199,8 +199,11 @@ const carregarMemorial = async (memorial, versionId = null) => {
       supabase.from("orcamentos").select("*").eq("id", quote.id).single(),
       supabase.from("orcamento_versoes").select("*").eq("orcamento_id", quote.id)
     ]);
-    if (quoteResult.error) return setErro(errText(quoteResult.error));
-    if (String(quoteResult.data.status || "").toLowerCase() !== "aprovado") return setErro("O memorial só pode ser criado a partir de um orçamento aprovado.");
+        if (quoteResult.error) return setErro(errText(quoteResult.error));
+    if (String(quoteResult.data.status || "").toLowerCase() !== "ganhos") {
+      return setErro("O memorial só pode ser criado a partir de um orçamento na fase Ganhos.");
+    }
+
     if (versionsResult.error) return setErro(errText(versionsResult.error));
     const currentQuoteVersion = quoteLatestVersion(versionsResult.data);
     if (!currentQuoteVersion) return setErro("Este orçamento ainda não tem uma versão salva.");
@@ -260,7 +263,7 @@ const carregarMemorial = async (memorial, versionId = null) => {
       let memorial = selecionado;
       if (!memorial) {
         const quote = orcamentos.find(q => String(q.id) === String(dados.orcamento_id)) || null;
-        if (!quote) throw new Error("Volte à lista e escolha um orçamento aprovado para iniciar o memorial.");
+        if (!quote) throw new Error("Volte à lista e escolha um orçamento ganho para iniciar o memorial.");
         const { data: newMemorial, error } = await supabase.from("memoriais").insert({ orcamento_id: quote.id, versao_orcamento_id: dados.versao_orcamento_id, nome_orcamento: dados.nome_orcamento, cliente: dados.cliente, codigo_orcamento: dados.codigo_orcamento, assistente: dados.assistente, vendedor: dados.vendedor, criado_por: user.id }).select("*").single();
         if (error) throw error;
         memorial = newMemorial;
@@ -543,13 +546,13 @@ const carregarMemorial = async (memorial, versionId = null) => {
     {erro && <div className="memorial-alert memorial-alert--error" role="alert">{erro}<button onClick={() => setErro("")} aria-label="Fechar"><FiX /></button></div>}{sucesso && <div className="memorial-alert memorial-alert--success">{sucesso}<button onClick={() => setSucesso("")} aria-label="Fechar"><FiX /></button></div>}
     {!dados ? <section className="memorial-list-panel"><div className="memorial-list-toolbar"><div><h2>Memoriais cadastrados</h2><p>{itensVisiveis.length} de {memoriais.length} projeto(s)</p></div><div className="memorial-list-controls"><label className="memorial-search"><FiSearch /><input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar orçamento ou cliente" /></label><label className="memorial-status-filter"><span>Status</span><select value={statusFiltro} onChange={e => setStatusFiltro(e.target.value)}><option value="">Todos</option>{STATUSES.map(status => <option key={status} value={status}>{status}</option>)}</select></label></div></div>
       {loading ? <div className="memorial-empty">Carregando memoriais…</div> : <>
-        {itensVisiveis.length > 0 ? <div className="memorial-table-wrap"><table className="memorial-list-table"><thead><tr><th>Orçamento</th><th>Cliente</th><th>Versão atual</th><th>Status</th><th>Atualizado</th><th>Ações</th></tr></thead><tbody>{itensVisiveis.map(m => { const latest = obterUltimaVersao(m); return <tr key={m.id}><td><strong>{m.nome_orcamento}</strong><small>{m.codigo_orcamento || "Sem código"}</small></td><td>{m.cliente || "—"}</td><td>v{latest?.numero || "—"}</td><td><span className={`memorial-status memorial-status--${fileSlug(latest?.status)}`}>{latest?.status || "Sem versão"}</span></td><td>{latest?.updated_at ? new Date(latest.updated_at).toLocaleDateString("pt-BR") : "—"}</td><td className="memorial-actions"><button title="Abrir e editar" onClick={() => carregarMemorial(m)}><FiEdit2 /></button><button title="Excluir" onClick={() => excluir(m)}><FiTrash2 /></button></td></tr>; })}</tbody></table></div> : <div className="memorial-empty"><FiBookOpen /><strong>{memoriais.length ? "Nenhum memorial corresponde à busca ou ao status" : "Nenhum memorial criado"}</strong><span>Escolha um orçamento aprovado abaixo para começar.</span></div>}
+        {itensVisiveis.length > 0 ? <div className="memorial-table-wrap"><table className="memorial-list-table"><thead><tr><th>Orçamento</th><th>Cliente</th><th>Versão atual</th><th>Status</th><th>Atualizado</th><th>Ações</th></tr></thead><tbody>{itensVisiveis.map(m => { const latest = obterUltimaVersao(m); return <tr key={m.id}><td><strong>{m.nome_orcamento}</strong><small>{m.codigo_orcamento || "Sem código"}</small></td><td>{m.cliente || "—"}</td><td>v{latest?.numero || "—"}</td><td><span className={`memorial-status memorial-status--${fileSlug(latest?.status)}`}>{latest?.status || "Sem versão"}</span></td><td>{latest?.updated_at ? new Date(latest.updated_at).toLocaleDateString("pt-BR") : "—"}</td><td className="memorial-actions"><button title="Abrir e editar" onClick={() => carregarMemorial(m)}><FiEdit2 /></button><button title="Excluir" onClick={() => excluir(m)}><FiTrash2 /></button></td></tr>; })}</tbody></table></div> : <div className="memorial-empty"><FiBookOpen /><strong>{memoriais.length ? "Nenhum memorial corresponde à busca ou ao status" : "Nenhum memorial criado"}</strong><span>Escolha um orçamento ganho abaixo para começar.</span></div>}
         <div className="memorial-quotes">
           <div className="memorial-quotes-heading">
-            <div><h3>Criar a partir de orçamento aprovado</h3><p>O memorial será iniciado a partir da versão mais recente do orçamento.</p></div>
+            <div><h3>Criar a partir de um orçamento ganho</h3><p>O memorial será iniciado a partir da versão mais recente do orçamento.</p></div>
             <label className="memorial-search memorial-search--quotes"><FiSearch /><input value={buscaOrcamento} onChange={event => setBuscaOrcamento(event.target.value)} placeholder="Buscar orçamento, código ou cliente" /></label>
           </div>
-          {orcamentosPesquisados.length ? orcamentosPesquisados.map(q => <article className="memorial-quote" key={q.id}><div><strong>{q.nome}</strong><span>{q.codigo || "Sem código"} · {q.cliente || "Cliente não informado"}</span></div><button className="memorial-button memorial-button--primary" onClick={() => abrirNovo(q)}><FiPlus /> Criar memorial</button></article>) : <p className="memorial-quotes-empty">{orcamentosDisponiveis.length ? "Nenhum orçamento aprovado corresponde à busca." : admin ? "Nenhum orçamento aprovado disponível para criar um novo memorial." : "Nenhum orçamento aprovado vinculado ao seu usuário."}</p>}
+          {orcamentosPesquisados.length ? orcamentosPesquisados.map(q => <article className="memorial-quote" key={q.id}><div><strong>{q.nome}</strong><span>{q.codigo || "Sem código"} · {q.cliente || "Cliente não informado"}</span></div><button className="memorial-button memorial-button--primary" onClick={() => abrirNovo(q)}><FiPlus /> Criar memorial</button></article>) : <p className="memorial-quotes-empty">{orcamentosDisponiveis.length ? "Nenhum orçamento ganho corresponde à busca." : admin ? "Nenhum orçamento ganho disponível para criar um novo memorial." : "Nenhum orçamento ganho vinculado ao seu usuário."}</p>}
         </div>
       </>}
     </section> : <section className="memorial-editor"><div className="memorial-summary"><div><span className="memorial-eyebrow">ORÇAMENTO {dados.codigo_orcamento || ""}</span><h2>{dados.nome_orcamento}</h2><p>Cliente: <b>{dados.cliente || "—"}</b> <span>·</span> Assistente: <b>{dados.assistente || "—"}</b> <span>·</span> Vendedor: <b>{dados.vendedor || "—"}</b></p></div><div className="memorial-version-control"><label>Versão<select value={versao?.id || "draft"} onChange={e => carregarMemorial(selecionado, e.target.value)} disabled={!selecionado}><option value="draft">{dados.numero ? `Nova versão ${dados.numero}` : "Nova versão"}</option>{versoes.map(v => <option key={v.id} value={v.id}>v{v.numero} · {v.status}</option>)}</select></label>{selecionado && <button className="memorial-button memorial-button--ghost" onClick={novaVersao}><FiCopy /> Criar versão</button>}</div></div>
