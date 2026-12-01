@@ -414,7 +414,7 @@ export default function Contrato() {
   const carregar = useCallback(async () => {
     setLoading(true); setError("");
     const [quoteResult, memorialResult, contractResult] = await Promise.all([
-      supabase.from("orcamentos").select("*").eq("status", "aprovado").order("updated_at", { ascending: false }),
+            supabase.from("orcamentos").select("*").eq("status", "ganhos").order("updated_at", { ascending: false }),
       supabase.from("memoriais").select("id,orcamento_id,nome_orcamento,codigo_orcamento,cliente,assistente,vendedor,memorial_versoes(id,numero,status,itens,updated_at,created_at)").order("updated_at", { ascending: false }),
       supabase.from("contratos").select("id,orcamento_id,memorial_id,created_at,updated_at,contrato_versoes(id,numero,fase,created_at,updated_at)").order("updated_at", { ascending: false })
     ]);
@@ -471,7 +471,7 @@ export default function Contrato() {
   const lerSnapshotAtual = async (orcamentoId, memorialId) => {
     const { data: quote, error: quoteError } = await supabase.from("orcamentos").select("*").eq("id", orcamentoId).single();
     if (quoteError) throw quoteError;
-    if (String(quote.status || "").toLowerCase() !== "aprovado") throw new Error("O orçamento não está mais aprovado.");
+    if (String(quote.status || "").toLowerCase() !== "ganhos") throw new Error("O orçamento não está mais em ganhos.");
     const { data: quoteVersions, error: quoteVersionError } = await supabase.from("orcamento_versoes").select("*").eq("orcamento_id", orcamentoId).order("versao", { ascending: false });
     if (quoteVersionError) throw quoteVersionError;
     const quoteVersion = maisRecente(quoteVersions, "versao");
@@ -681,7 +681,8 @@ export default function Contrato() {
             return <article className="contrato-list-row contrato-quote-row" key={orcamento.id}>
               <div><span className="contrato-code">{orcamento.codigo || memorial.codigo_orcamento || "ORÇAMENTO"}</span><h3>{orcamento.nome || memorial.nome_orcamento || "Orçamento"}</h3><p>{orcamento.cliente || memorial.cliente || "Cliente não informado"}</p>
                 <small>Vendedor: {memorial.vendedor || "—"} · Assistente: {memorial.assistente || "—"}</small></div>
-              <div className="contrato-row-meta"><span>Orçamento v{quoteLatest?.versao || "—"}</span><span>Memorial v{memorialLatest?.numero || "—"}</span><span className="contrato-phase contrato-phase--aprovado">Aprovado</span></div>
+                            <div className="contrato-row-meta"><span>Orçamento v{quoteLatest?.versao || "—"}</span><span>Memorial v{memorialLatest?.numero || "—"}</span><span className="contrato-phase contrato-phase--aprovado">Ganhos</span></div>
+
               <button type="button" className="contrato-button contrato-button--primary" disabled={saving} onClick={() => abrirCriacao({ orcamento, memorial })}><FiPlus /> Criar contrato</button>
             </article>;
           })}</div>}

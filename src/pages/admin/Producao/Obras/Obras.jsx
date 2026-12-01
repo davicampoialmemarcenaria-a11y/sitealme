@@ -641,7 +641,7 @@ async function carregarOrcamentosAprovados() {
                 `)
                 .eq(
                     "status",
-                    "aprovado"
+                    "ganhos"
                 )
                 .order(
                     "nome",
@@ -2281,12 +2281,12 @@ function selecionarOrcamentoAprovado(
             return;
         }
 
-        if (!editando && !String(orcamentoSelecionadoId ?? "").trim()) {
+          if (!editando && !String(orcamentoSelecionadoId ?? "").trim()) {
             console.error(
-                "Nenhum orçamento aprovado foi selecionado.",
+                "Nenhum orçamento ganho foi selecionado.",
                 { orcamentoSelecionadoId }
             );
-            setErro("Selecione um orçamento aprovado antes de criar a obra.");
+            setErro("Selecione um orçamento na fase Ganhos antes de criar a obra.");
             return;
         }
 
@@ -4313,9 +4313,10 @@ function selecionarOrcamentoAprovado(
                                             </>
                                         ) : (
                                             <>
-                                                <label>
-                                                    Pesquisar orçamento aprovado <span>*</span>
+                                                                                               <label>
+                                                    Pesquisar orçamento ganho <span>*</span>
                                                 </label>
+
                                                 <input
                                                     type="text"
                                                     value={buscaOrcamento}
