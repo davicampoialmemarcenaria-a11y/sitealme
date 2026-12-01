@@ -88,7 +88,14 @@ const formatarValorContrato = value => Number(value || 0).toLocaleString("pt-BR"
 
 const PDF_CORES = { marrom: [74, 34, 12], tinta: [53, 37, 27], muted: [125, 108, 92], linha: [225, 213, 200], creme: [248, 242, 232], branco: [255, 255, 255] };
 const PDF_MARGEM = 13;
-const textoPdf = valor => String(valor ?? "—").replace(/[–—−]/g, "-");
+const textoPdf = valor =>
+  String(valor ?? "—")
+    .replace(/[–—−]/g, "-")
+    .replace(/[\u00A0\u200B-\u200D\uFEFF]/g, " ")
+    .replace(/\t+/g, " ")
+    .replace(/[ ]{2,}/g, " ")
+    .trim();
+
 
 function obterParagrafosContrato(texto) {
   return String(texto || "").split(/\r?\n\s*\r?\n+/).map(paragrafo => paragrafo.trim()).filter(Boolean);
@@ -155,14 +162,29 @@ async function criarPdfContrato({ draft, cotacao, memorial }) {
   const textoEmBloco = (texto, { bold = false, size = 9, gap = paragraphGap, color = PDF_CORES.tinta, align = "left" } = {}) => {
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(size);
-    doc.setTextColor(...color);
-    const lines = doc.splitTextToSize(textoPdf(texto), contentW);
-    const lineH = size * 0.43;
-    garantirEspaco(lines.length * lineH + gap + 1);
-    const textX = align === "center" ? pageW / 2 : align === "right" ? pageW - PDF_MARGEM : PDF_MARGEM;
-    doc.text(lines, textX, y, { align, lineHeightFactor: 1.2 });
-    y += lines.length * lineH + gap;
+    doc.setCharSpace(0);
+
+    const textoLimpo = textoPdf(texto).replace(/\r?\n+/g, " ");
+    const lines = doc.splitTextToSize(textoLimpo, contentW);
+    const lineH = size * 0.44;
+
+    lines.forEach(line => {
+      garantirEspaco(lineH + 1);
+
+      // Reaplica cor, fonte e espaçamento APÓS garantirEspaco (caso tenha quebrado de página)
+      doc.setFont("helvetica", bold ? "bold" : "normal");
+      doc.setFontSize(size);
+      doc.setTextColor(color[0], color[1], color[2]);
+      doc.setCharSpace(0);
+
+      const textX = align === "center" ? pageW / 2 : align === "right" ? pageW - PDF_MARGEM : PDF_MARGEM;
+      doc.text(String(line), textX, y, { align });
+      y += lineH;
+    });
+
+    y += gap;
   };
+
 
   const desenharTituloSecao = (titulo, subtitulo = "") => {
     garantirEspaco(subtitulo ? 16 : 12);
@@ -273,10 +295,22 @@ async function criarPdfContrato({ draft, cotacao, memorial }) {
   y += cardH + 6;
 
   obterParagrafosContrato(montarTextoContrato(draft.texto_contrato, cliente, draft.termos || {}, cotacao)).forEach((paragrafo, index) => {
-    const isTitle = index === 0 && /^INSTRUMENTO PARTICULAR/i.test(paragrafo);
-    const isHeading = /^[-–—]\s*(?:\d+\s*[–—-]\s*)?[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9][A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9\s,./()ºª-]*$/.test(paragrafo);
-    textoEmBloco(paragrafo, { bold: isTitle || isHeading, size: isTitle ? 11 : isHeading ? 8.5 : 8.2, gap: isTitle ? 4 : isHeading ? 2.5 : paragraphGap, color: isHeading || isTitle ? PDF_CORES.marrom : PDF_CORES.tinta, align: isTitle ? "center" : "left" });
+    const limpo = textoPdf(paragrafo);
+    const isTitle = index === 0 && /^INSTRUMENTO PARTICULAR/i.test(limpo);
+    const isHeading =
+      limpo.length <= 110 &&
+      (/^(?:-\s*)?\d+\s*-\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9\s,./()ºª-]+$/.test(limpo) ||
+        /^CL[ÁA]USULA\s+/i.test(limpo));
+
+    textoEmBloco(limpo, {
+      bold: isTitle || isHeading,
+      size: isTitle ? 11 : isHeading ? 8.8 : 8.4,
+      gap: isTitle ? 4.5 : isHeading ? 2.5 : paragraphGap,
+      color: isTitle || isHeading ? PDF_CORES.marrom : PDF_CORES.tinta,
+      align: isTitle ? "center" : "left"
+    });
   });
+
 
   if (draft.autorizacao_texto) {
     const authLines = doc.splitTextToSize(draft.autorizacao_texto.replace(/\*\*/g, ""), contentW - 8);
