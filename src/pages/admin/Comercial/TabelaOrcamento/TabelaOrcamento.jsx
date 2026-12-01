@@ -9877,238 +9877,144 @@ const deveCriarNovaVersao =
                 savedVersion = updatedVersion;
             }
 
-            for (
-                let ambienteIndex = 0;
-                ambienteIndex < ambientesCalculados.length;
-                ambienteIndex += 1
-            ) {
+                        // =====================================================
+            // INSERÇÃO EM LOTE (BATCH) DE AMBIENTES, ITENS E COMPLEMENTOS
+            // =====================================================
+            if (ambientesCalculados.length > 0) {
+                const payloadAmbientes = ambientesCalculados.map((ambiente, ambienteIndex) => ({
+                    versao_id: savedVersion.id,
+                    nome: ambiente.nome?.trim() || `Ambiente ${ambienteIndex + 1}`,
+                    ordem: ambienteIndex
+                }));
 
-                const ambiente = ambientesCalculados[ambienteIndex];
-
-                const { data: savedEnvironment, error: environmentError } =
+                const { data: savedEnvironments, error: environmentError } =
                     await supabase
                         .from("orcamento_versao_ambientes")
-                        .insert({
-                            versao_id: savedVersion.id,
-                            nome: ambiente.nome?.trim() ||
-                                `Ambiente ${ambienteIndex + 1}`,
-                            ordem: ambienteIndex
-                        })
-                        .select("*")
-                        .single();
+                        .insert(payloadAmbientes)
+                        .select("id, ordem")
+                        .order("ordem", { ascending: true });
 
                 if (environmentError) throw environmentError;
 
-                for (
-                    let itemIndex = 0;
-                    itemIndex < ambiente.itens.length;
-                    itemIndex += 1
-                ) {
+                const mapaAmbientePorOrdem = new Map(
+                    (savedEnvironments || []).map(env => [Number(env.ordem), env.id])
+                );
 
-                    const item = ambiente.itens[itemIndex];
+                const payloadItens = [];
+                const metadadosItensParaComplementos = [];
 
-                    const { data: savedItem, error: itemError } =
+                ambientesCalculados.forEach((ambiente, ambienteIndex) => {
+                    const ambienteSalvoId =
+                        mapaAmbientePorOrdem.get(ambienteIndex) ||
+                        savedEnvironments?.[ambienteIndex]?.id;
+
+                    ambiente.itens.forEach((item, itemIndex) => {
+                        payloadItens.push({
+                            versao_id: savedVersion.id,
+                            ambiente_id: ambienteSalvoId,
+                            ordem: itemIndex,
+                            quantidade: Math.max(0.001, numberValue(item.quantidade)),
+                            nome_item: item.nome_item || "",
+                            base_item_id: item.base_item_id || null,
+                            base_item_nome: item.base_item_nome || null,
+                            base_item_descricao: item.base_item_descricao || null,
+                            padrao_medicao: item.padrao_medicao || null,
+                            altura_cm: item.altura === "" || item.altura == null ? null : numberValue(item.altura) * 100,
+                            largura_cm: item.largura === "" || item.largura == null ? null : numberValue(item.largura) * 100,
+                            profundidade_cm: item.profundidade === "" || item.profundidade == null ? null : numberValue(item.profundidade) * 100,
+                            comprimento_cm: item.comprimento === "" || item.comprimento == null ? null : numberValue(item.comprimento) * 100,
+                            diametro_cm: item.diametro === "" || item.diametro == null ? null : numberValue(item.diametro) * 100,
+                            mdf_id: item.mdf_id || null,
+                            mdf_nome: item.mdf_nome || null,
+                            mdf_cor: item.mdf_cor === "" ? null : numberValue(item.mdf_cor),
+                            cor_complexidade_id: item.cor_complexidade_id || null,
+                            cor_complexidade_cor: item.cor_complexidade_cor === "" ? null : numberValue(item.cor_complexidade_cor),
+                            cor_complexidade_nivel: item.cor_complexidade_nivel === "" ? null : numberValue(item.cor_complexidade_nivel),
+                            m2: numberValue(item.calculadoM2),
+                            m2_total: numberValue(item.calculadoM2Total),
+                            m2_total_manual:
+                                item.m2_total_manual === null || item.m2_total_manual === undefined || item.m2_total_manual === ""
+                                    ? null
+                                    : numberValue(item.m2_total_manual),
+                            valor_m2: numberValue(item.calculadoValorM2),
+                            valor_final_m2: numberValue(item.calculadoValorFinalM2),
+                            valor_unitario: numberValue(item.calculadoValorUnitario),
+                            possui_complementos: Boolean(item.possui_complementos),
+                            desconto_adicional: numberValue(item.calculadoDescontoAdicional),
+                            qtd_led: Math.min(MAX_LED, Math.max(0, Math.round(numberValue(item.calculadoQuantidadeLed)))),
+                            qtd_metalon: Math.min(MAX_METALON, Math.max(0, Math.round(numberValue(item.calculadoQuantidadeMetalon)))),
+                            valor_com_desconto_adicional: numberValue(item.calculadoValorComDescontoAdicional),
+                            valor_minimo_sem_multiplicador: numberValue(item.calculadoValorUnitario),
+                            valor_minimo_proposta: numberValue(item.calculadoValorMinimoPropostaAlme),
+                            valor_minimo_proposta_manual:
+                                item.valor_minimo_proposta_manual === null || item.valor_minimo_proposta_manual === undefined || item.valor_minimo_proposta_manual === ""
+                                    ? null
+                                    : numberValue(item.valor_minimo_proposta_manual),
+                            valor_memorial_descritivo: numberValue(item.calculadoValorMemorialDescritivo),
+                            over_analista_percentual: numberValue(item.calculadoOverAnalistaPercentual),
+                            valor_item_com_over_analista: numberValue(item.calculadoValorComOverAnalista),
+                            over_analista: numberValue(item.calculadoOverAnalista),
+                            percentual_rt: numberValue(item.calculadoRtArquitetoPercentual),
+                            valor_mais_rt:
+                                overFinalAplicado && !item.over_final_novo && item.over_final_valor_com_rt_base != null
+                                    ? numberValue(item.over_final_valor_com_rt_base)
+                                    : numberValue(item.calculadoValorComRt),
+                            rt: numberValue(item.calculadoRt),
+                            preco_final: numberValue(item.calculadoValorComRtArredondado),
+                            rt_final_arquiteto: numberValue(item.calculadoValorComRtArredondado),
+                            over_final_novo: Boolean(item.over_final_novo),
+                            over_final_percentual_base: item.over_final_percentual_base == null ? null : numberValue(item.over_final_percentual_base),
+                            over_final_preco_final_travado: item.over_final_preco_final_travado == null ? null : numberValue(item.over_final_preco_final_travado),
+                            over_final_preco_contabilizado: numberValue(item.over_final_preco_contabilizado),
+                            over_final_valor_com_rt_processado: item.over_final_valor_com_rt_processado || ""
+                        });
+
+                        metadadosItensParaComplementos.push({
+                            complementos: Array.isArray(item.complementos) ? item.complementos : []
+                        });
+                    });
+                });
+                if (payloadItens.length > 0) {
+                    const { data: savedItems, error: itemError } =
                         await supabase
                             .from("orcamento_itens")
-                            .insert({
-                                versao_id: savedVersion.id,
-                                ambiente_id: savedEnvironment.id,
-                                ordem: itemIndex,
-                                quantidade: Math.max(
-                                    0.001,
-                                    numberValue(item.quantidade)
-                                ),
-                                nome_item: item.nome_item || "",
-                                base_item_id:
-                                    item.base_item_id || null,
-                                base_item_nome:
-                                    item.base_item_nome || null,
-                                base_item_descricao:
-                                    item.base_item_descricao || null,
-                                padrao_medicao:
-                                    item.padrao_medicao || null,
-                                altura_cm:
-                                    item.altura === "" || item.altura == null
-                                        ? null
-                                        : numberValue(item.altura) * 100,
-                                largura_cm:
-                                    item.largura === "" || item.largura == null
-                                        ? null
-                                        : numberValue(item.largura) * 100,
-                                profundidade_cm:
-                                    item.profundidade === "" || item.profundidade == null
-                                        ? null
-                                        : numberValue(item.profundidade) * 100,
-                                comprimento_cm:
-                                    item.comprimento === "" || item.comprimento == null
-                                        ? null
-                                        : numberValue(item.comprimento) * 100,
-                                diametro_cm:
-                                    item.diametro === "" || item.diametro == null
-                                        ? null
-                                        : numberValue(item.diametro) * 100,
-                                mdf_id:
-                                    item.mdf_id || null,
-                                mdf_nome:
-                                    item.mdf_nome || null,
-                                mdf_cor:
-                                    item.mdf_cor === ""
-                                        ? null
-                                        : numberValue(item.mdf_cor),
-                                cor_complexidade_id:
-                                    item.cor_complexidade_id || null,
-                                cor_complexidade_cor:
-                                    item.cor_complexidade_cor === ""
-                                        ? null
-                                        : numberValue(item.cor_complexidade_cor),
-                                cor_complexidade_nivel:
-                                    item.cor_complexidade_nivel === ""
-                                        ? null
-                                        : numberValue(item.cor_complexidade_nivel),
-                                m2:
-                                    numberValue(item.calculadoM2),
-                                m2_total:
-                                    numberValue(item.calculadoM2Total),
-                                    m2_total_manual:
-    item.m2_total_manual === null ||
-    item.m2_total_manual === undefined ||
-    item.m2_total_manual === ""
-        ? null
-        : numberValue(
-            item.m2_total_manual
-        ),
-                                valor_m2:
-                                    numberValue(item.calculadoValorM2),
-                                valor_final_m2:
-                                    numberValue(item.calculadoValorFinalM2),
-                                valor_unitario:
-                                    numberValue(item.calculadoValorUnitario),
-                                possui_complementos:
-                                    Boolean(item.possui_complementos),
-                                desconto_adicional:
-                                    numberValue(item.calculadoDescontoAdicional),
-                                qtd_led:
-                                    Math.min(
-                                        MAX_LED,
-                                        Math.max(
-                                            0,
-                                            Math.round(
-                                                numberValue(item.calculadoQuantidadeLed)
-                                            )
-                                        )
-                                    ),
-                                qtd_metalon:
-                                    Math.min(
-                                        MAX_METALON,
-                                        Math.max(
-                                            0,
-                                            Math.round(
-                                                numberValue(item.calculadoQuantidadeMetalon)
-                                            )
-                                        )
-                                    ),
-                                valor_com_desconto_adicional:
-                                    numberValue(item.calculadoValorComDescontoAdicional),
-                                valor_minimo_sem_multiplicador:
-                                    numberValue(item.calculadoValorUnitario),
-                                valor_minimo_proposta:
-                                    numberValue(item.calculadoValorMinimoPropostaAlme),
-                                valor_minimo_proposta_manual:
-                                    item.valor_minimo_proposta_manual === null ||
-                                    item.valor_minimo_proposta_manual === undefined ||
-                                    item.valor_minimo_proposta_manual === ""
-                                        ? null
-                                        : numberValue(
-                                            item.valor_minimo_proposta_manual
-                                        ),
-                                valor_memorial_descritivo:
-                                    numberValue(item.calculadoValorMemorialDescritivo),
-                                over_analista_percentual:
-                                    numberValue(item.calculadoOverAnalistaPercentual),
-                                valor_item_com_over_analista:
-                                    numberValue(item.calculadoValorComOverAnalista),
-                                over_analista:
-                                    numberValue(item.calculadoOverAnalista),
-                                 percentual_rt:
-                                    numberValue(item.calculadoRtArquitetoPercentual),
-                                valor_mais_rt:
-                                    overFinalAplicado &&
-                                    !item.over_final_novo &&
-                                    item.over_final_valor_com_rt_base != null
-                                        ? numberValue(item.over_final_valor_com_rt_base)
-                                        : numberValue(item.calculadoValorComRt),
-                                rt:
-                                    numberValue(item.calculadoRt),
-                                preco_final:
-                                    numberValue(item.calculadoValorComRtArredondado),
-                                rt_final_arquiteto:
-                                    numberValue(item.calculadoValorComRtArredondado),
-                                over_final_novo:
-                                    Boolean(item.over_final_novo),
-                                over_final_percentual_base:
-                                    item.over_final_percentual_base == null
-                                        ? null
-                                        : numberValue(item.over_final_percentual_base),
-                                over_final_preco_final_travado:
-                                    item.over_final_preco_final_travado == null
-                                        ? null
-                                        : numberValue(item.over_final_preco_final_travado),
-                                over_final_preco_contabilizado:
-                                    numberValue(item.over_final_preco_contabilizado),
-                                over_final_valor_com_rt_processado:
-                                    item.over_final_valor_com_rt_processado || ""
-                            })
-                            .select("*")
-                            .single();
+                            .insert(payloadItens)
+                            .select("id");
 
                     if (itemError) throw itemError;
 
-                    const complementos = Array.isArray(item.complementos)
-                        ? item.complementos
-                        : [];
+                    const payloadComplementos = [];
 
-                    for (
-                        let complementoIndex = 0;
-                        complementoIndex < complementos.length;
-                        complementoIndex += 1
-                    ) {
+                    (savedItems || []).forEach((savedItem, idx) => {
+                        const complementos = metadadosItensParaComplementos[idx]?.complementos || [];
+                        complementos.forEach((complemento, complementoIndex) => {
+                            if (!complemento.item_id) return;
+                            payloadComplementos.push({
+                                item_id: savedItem.id,
+                                ordem: complementoIndex + 1,
+                                base_item_id: complemento.item_id || null,
+                                item_nome: complemento.item_nome || null,
+                                item_descricao: complemento.item_descricao || null,
+                                padrao_medicao: complemento.padrao_medicao || null,
+                                cor_complexidade_id: complemento.cor_complexidade_id || null,
+                                cor_complexidade_cor: complemento.cor_complexidade_cor === "" ? null : numberValue(complemento.cor_complexidade_cor),
+                                cor_complexidade_nivel: complemento.cor_complexidade_nivel === "" ? null : numberValue(complemento.cor_complexidade_nivel),
+                                valor_m2: numberValue(complemento.valor_m2)
+                            });
+                        });
+                    });
 
-                        const complemento = complementos[complementoIndex];
-
-                        if (!complemento.item_id) continue;
-
+                    if (payloadComplementos.length > 0) {
                         const { error: complementoError } =
                             await supabase
                                 .from("orcamento_item_complementos")
-                                .insert({
-                                    item_id: savedItem.id,
-                                    ordem: complementoIndex + 1,
-                                    base_item_id:
-                                        complemento.item_id || null,
-                                    item_nome:
-                                        complemento.item_nome || null,
-                                    item_descricao:
-                                        complemento.item_descricao || null,
-                                    padrao_medicao:
-                                        complemento.padrao_medicao || null,
-                                    cor_complexidade_id:
-                                        complemento.cor_complexidade_id || null,
-                                    cor_complexidade_cor:
-                                        complemento.cor_complexidade_cor === ""
-                                            ? null
-                                            : numberValue(complemento.cor_complexidade_cor),
-                                    cor_complexidade_nivel:
-                                        complemento.cor_complexidade_nivel === ""
-                                            ? null
-                                            : numberValue(complemento.cor_complexidade_nivel),
-                                    valor_m2:
-                                        numberValue(complemento.valor_m2)
-                                });
+                                .insert(payloadComplementos);
 
                         if (complementoError) throw complementoError;
                     }
                 }
             }
+
 
                          // =====================================================
             // SINCRONIZAR MEMORIAL (ADICIONAR, ATUALIZAR E REMOVER ITENS)

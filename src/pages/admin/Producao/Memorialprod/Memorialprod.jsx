@@ -175,6 +175,26 @@ export default function Memorialprod() {
     (acc[comment.item_id] ||= []).push(comment); return acc;
   }, {}), [comentarios]);
 
+    const resumoValorMemorial = useMemo(() => {
+    const ambientesLista = Array.isArray(itensEditados) ? itensEditados : [];
+    let totalValor = 0;
+    let totalItens = 0;
+
+    ambientesLista.forEach(ambiente => {
+      (ambiente.itens || []).forEach(item => {
+        totalValor += Number(item.valor_memorial || 0);
+        totalItens += 1;
+      });
+    });
+
+    return {
+      totalValor,
+      totalAmbientes: ambientesLista.length,
+      totalItens
+    };
+  }, [itensEditados]);
+
+
   return <main className="memorialprod-page">
     <header className="mp-heading">
       <div><span className="mp-eyebrow">PAINEL ADMINISTRATIVO · PRODUÇÃO</span><h1>Memoriais aprovados</h1>
@@ -257,6 +277,59 @@ export default function Memorialprod() {
           </Fragment>;
         })}</tbody></table></div>
       </section>)}</div>
+            <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "16px",
+          flexWrap: "wrap",
+          padding: "16px 20px",
+          marginTop: "16px",
+          borderRadius: "12px",
+          border: "1px solid #dcc8b2",
+          background: "#f8f2e8"
+        }}
+      >
+        <div>
+          <span
+            style={{
+              display: "block",
+              fontSize: "10px",
+              fontWeight: 800,
+              letterSpacing: "0.08em",
+              color: "#81766d",
+              textTransform: "uppercase"
+            }}
+          >
+            RESUMO DO MEMORIAL · {resumoValorMemorial.totalAmbientes}{" "}
+            {resumoValorMemorial.totalAmbientes === 1 ? "AMBIENTE" : "AMBIENTES"} ·{" "}
+            {resumoValorMemorial.totalItens}{" "}
+            {resumoValorMemorial.totalItens === 1 ? "ITEM" : "ITENS"}
+          </span>
+          <strong style={{ fontSize: "14px", color: "#4b2108" }}>
+            Valor total para memorial descritivo
+          </strong>
+        </div>
+
+        <strong
+          style={{
+            fontSize: "20px",
+            fontWeight: 800,
+            color: "#4b2108",
+            background: "#ffffff",
+            padding: "8px 16px",
+            borderRadius: "10px",
+            border: "1px solid #e7dccf"
+          }}
+        >
+          {resumoValorMemorial.totalValor.toLocaleString("pt-BR", {
+            style: "currency",
+            currency: "BRL"
+          })}
+        </strong>
+      </div>
+
       <footer className="mp-updated">Versão salva em {dataHora(versao?.updated_at || versao?.created_at)}.</footer>
     </>}
   </main>;

@@ -153,6 +153,24 @@ export default function Memorial() {
   const orcamentosDisponiveis = useMemo(() => orcamentos.filter(q => !memoriais.some(m => String(m.orcamento_id) === String(q.id))), [orcamentos, memoriais]);
   const orcamentosPesquisados = useMemo(() => orcamentosDisponiveis.filter(q => `${q.nome || ""} ${q.codigo || ""} ${q.cliente || ""}`.toLowerCase().includes(buscaOrcamento.trim().toLowerCase())), [orcamentosDisponiveis, buscaOrcamento]);
   const nomeResponsavel = id => usuarios.find(u => String(u.id) === String(id))?.nome || usuarios.find(u => String(u.id) === String(id))?.username || usuarios.find(u => String(u.id) === String(id))?.email || "—";
+  const resumoValorMemorial = useMemo(() => {
+    const ambientesLista = Array.isArray(dados?.itens) ? dados.itens : [];
+    let totalValor = 0;
+    let totalItens = 0;
+
+    ambientesLista.forEach(ambiente => {
+      (ambiente.itens || []).forEach(item => {
+        totalValor += Number(item.valor_memorial || 0);
+        totalItens += 1;
+      });
+    });
+
+    return {
+      totalValor,
+      totalAmbientes: ambientesLista.length,
+      totalItens
+    };
+  }, [dados?.itens]);
 
  
 const carregarMemorial = async (memorial, versionId = null) => {
@@ -575,6 +593,56 @@ const carregarMemorial = async (memorial, versionId = null) => {
           </tr>)}</tbody>
         </table></div>
       </section>)}
+            <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "16px",
+          flexWrap: "wrap",
+          padding: "16px 20px",
+          marginTop: "16px",
+          borderRadius: "12px",
+          border: "1px solid #dcc8b2",
+          background: "#f8f2e8"
+        }}
+      >
+        <div>
+          <span
+            style={{
+              display: "block",
+              fontSize: "10px",
+              fontWeight: 800,
+              letterSpacing: "0.08em",
+              color: "#81766d",
+              textTransform: "uppercase"
+            }}
+          >
+            RESUMO DO MEMORIAL · {resumoValorMemorial.totalAmbientes}{" "}
+            {resumoValorMemorial.totalAmbientes === 1 ? "AMBIENTE" : "AMBIENTES"} ·{" "}
+            {resumoValorMemorial.totalItens}{" "}
+            {resumoValorMemorial.totalItens === 1 ? "ITEM" : "ITENS"}
+          </span>
+          <strong style={{ fontSize: "14px", color: "#4b2108" }}>
+            Valor total para memorial descritivo
+          </strong>
+        </div>
+
+        <strong
+          style={{
+            fontSize: "20px",
+            fontWeight: 800,
+            color: "#4b2108",
+            background: "#ffffff",
+            padding: "8px 16px",
+            borderRadius: "10px",
+            border: "1px solid #e7dccf"
+          }}
+        >
+          {money(resumoValorMemorial.totalValor)}
+        </strong>
+      </div>
+
       <div className="memorial-bottom-actions"><button className="memorial-button memorial-button--ghost" onClick={voltar}><FiArrowLeft /> Voltar</button><button className="memorial-button memorial-button--primary" disabled={salvando} onClick={salvar}><FiCheck /> Salvar versão</button></div>
     </section>}
   </main>;
