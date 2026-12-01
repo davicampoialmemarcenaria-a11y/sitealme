@@ -9,13 +9,27 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 ## 2. Datas e Pendências
 
 
-**30/11/2026**-**04/12/2026** (Segunda-feira a Sexta-feira) - 
+**01/12/2026** (Terça-feira) - Tarefas iniciadas no dia 27/11/26, mas parcialmente finalizadas até as 14h10m do dia 01/12/26 (PASSÍVEL A CORREÇÕES)
 
-- Alteração de fases e status; 
+- [x] ~~Fazer com que a planilha do orçamento só possa ser editada nas fases "Estruturação da proposta" e "Revisão da proposta", mas ainda ser possível ver o orçamento completo em todas as fases;~~
 
-- Adição de informações nos cards;
+- [x] ~~Remover os campos de "assistente comercial responsável" completamente;~~
 
-- Regras de processos e importação do Pipefy.
+- [x] ~~Adicionar campos de cidade e bairro na parte da planilha;~~
+
+- [x] ~~Incluir filtro de orçamentos vencidos~~
+
+- [x] ~~Incluir funcionalidade de ao excluir um item do orçamento, ele sair do memorial também~~
+
+
+
+**30/11/2026** (Segunda-feira) - 
+
+- [x] ~~Alteração de fases e status;~~
+
+- [x] ~~Adição de informações nos cards;~~
+
+- [x] ~~Regras de processos e importação do Pipefy.~~
 
 
 

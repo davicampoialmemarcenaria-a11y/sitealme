@@ -3514,4 +3514,49 @@
     font-size: 12px;
     font-weight: 700;
     white-space: nowrap;
+}/* =====================================================
+   MODO SOMENTE LEITURA DA PLANILHA
+===================================================== */
+
+.tabela-orcamento-page.orcamento-somente-leitura {
+    .orcamento-dados-card,
+    .orcamento-tabela-card {
+        input,
+        select,
+        textarea {
+            pointer-events: none;
+            background-color: #f7f4f1 !important;
+            color: #6e5d52;
+            border-color: #e4dcd5;
+        }
+
+        input[type="checkbox"] {
+            pointer-events: none;
+            opacity: 0.7;
+        }
+    }
+
+    /* Oculta botões de inclusão, exclusão e ajuste de over/multiplicador */
+    .orcamento-adicionar-item,
+    .orcamento-adicionar-item-secundario,
+    .orcamento-excluir-ambiente,
+    .orcamento-excluir-item,
+    .orcamento-adicionar-complemento,
+    .orcamento-remover-complemento,
+    .orcamento-versao-excluir,
+    .orcamento-over-final-ok {
+        display: none !important;
+    }
+
+    /* Mantém o seletor de versão funcional para consultar V1, V2, etc. */
+    .orcamento-versao-selector select {
+        pointer-events: auto !important;
+        background-color: #ffffff !important;
+        color: #4b2108 !important;
+    }
+}
+.tabela-orcamento-page.orcamento-somente-leitura .orcamento-dados-card select#orcamento-status-fase {
+    pointer-events: auto !important;
+    background-color: #ffffff !important;
+    color: #4b2108 !important;
 }

@@ -139,6 +139,11 @@ export default function Memorial() {
     setMemoriais(m.data || []); setOrcamentos(q.data || []); setUsuarios(u.data?.users || []); setLoading(false);
   }, [admin, userId]);
   useEffect(() => { carregar(); }, [carregar]);
+   useEffect(() => {
+    if (!rascunhoRestaurado || !selecionado?.id) return;
+    carregarMemorial(selecionado, versao?.id || null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rascunhoRestaurado]);
 
   const itensVisiveis = useMemo(() => memoriais.filter(m => {
     const correspondeBusca = `${m.nome_orcamento} ${m.cliente} ${m.codigo_orcamento || ""}`.toLowerCase().includes(busca.toLowerCase());

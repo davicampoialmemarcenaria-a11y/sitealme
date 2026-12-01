@@ -1157,6 +1157,8 @@ export default function TabelaOrcamento() {
     const [carregandoLista, setCarregandoLista] =
         useState(false);
 
+        
+
         // =====================================================
 // ARRASTE DO KANBAN
 // =====================================================
@@ -1184,6 +1186,9 @@ const [confirmacaoPersonalizada, setConfirmacaoPersonalizada] =
 
 // Filtro de temperatura no Kanban
 const [filtroTemperatura, setFiltroTemperatura] = useState("");
+const [filtroVencimento, setFiltroVencimento] = useState(""); // "" | "vencidos" | "no_prazo"
+
+
 
 // Cidades e Bairros cadastráveis
 const [cidadesDisponiveis, setCidadesDisponiveis] = useState([]);
@@ -1389,7 +1394,7 @@ const salvarEdicaoHistoricoFase = async (registroId) => {
 
     cliente: "",
 
-    assistente_responsavel_id: "",
+   
 
     vendedor_responsavel_id: "",
 
@@ -3114,149 +3119,38 @@ const statusValue = (value) => {
     return fase?.status || "estruturacao_proposta";
 };
 
-    
-// =====================================================
-// VALIDAR TRANSIÇÃO ENTRE STATUS
-// =====================================================
+
+
+const statusAtualNormalizado = statusValue(orcamento.status);
+
+const podeEditarPlanilha =
+    !orcamentoId ||
+    statusAtualNormalizado === "estruturacao_proposta" ||
+    statusAtualNormalizado === "revisao_proposta";
+
 
 // =====================================================
 // VALIDAR TRANSIÇÃO ENTRE STATUS
 // =====================================================
+
+
 
 const validarTransicaoStatus = (statusAtual, novoStatus) => {
-
     const atual = statusValue(statusAtual);
     const novo = statusValue(novoStatus);
 
-    // Permanecer na mesma fase é permitido.
     if (atual === novo) {
         return null;
     }
 
-    // Orçamento perdido pode ser definido a partir de qualquer fase.
-    if (novo === "perdidos") {
-        return null;
-    }
-
-    // Define as transições permitidas.
-    const transicoesPermitidas = {
-        estruturacao_proposta: [
-            "em_analise",
-        ],
-
-        em_analise: [
-            "estruturacao_proposta",
-            "alinhamento",
-            "validacao_venda",
-            "ganhos",
-            "fechamento",
-            "perdidos",
-            "envio_proposta",
-            "em_analise",
-            "revisao_proposta"
-            
-        ],
-
-        revisao_proposta: [
-            "estruturacao_proposta",
-            "alinhamento",
-            "validacao_venda",
-            "ganhos",
-            "fechamento",
-            "perdidos",
-            "envio_proposta",
-            "em_analise",
-            "revisao_proposta"
-            
-        ],
-
-        envio_proposta: [
-            "estruturacao_proposta",
-            "alinhamento",
-            "validacao_venda",
-            "ganhos",
-            "fechamento",
-            "perdidos",
-            "envio_proposta",
-            "em_analise",
-            "revisao_proposta"
-            
-        ],
-
-        alinhamento: [
-            "estruturacao_proposta",
-            "alinhamento",
-            "validacao_venda",
-            "ganhos",
-            "fechamento",
-            "perdidos",
-            "envio_proposta",
-            "em_analise",
-            "revisao_proposta"
-            
-        ],
-
-        fechamento: [
-            "estruturacao_proposta",
-            "alinhamento",
-            "validacao_venda",
-            "ganhos",
-            "fechamento",
-            "perdidos",
-            "envio_proposta",
-            "em_analise",
-            "revisao_proposta"
-            
-        ],
-
-        validacao_venda: [
-            "estruturacao_proposta",
-            "alinhamento",
-            "validacao_venda",
-            "ganhos",
-            "fechamento",
-            "perdidos",
-            "envio_proposta",
-            "em_analise",
-            "revisao_proposta"
-            
-        ],
-
-        ganhos: [
-            "estruturacao_proposta",
-            "alinhamento",
-            "validacao_venda",
-            "ganhos",
-            "fechamento",
-            "perdidos",
-            "envio_proposta",
-            "em_analise",
-            "revisao_proposta"
-            
-        ],
-
-        perdidos: [
-            "estruturacao_proposta",
-            "alinhamento",
-            "validacao_venda",
-            "ganhos",
-            "fechamento",
-            "perdidos",
-            "envio_proposta",
-            "em_analise",
-            "revisao_proposta"
-            
-        ],
-    };
-
-    const permitidos = transicoesPermitidas[atual] || [];
-
-    if (!permitidos.includes(novo)) {
-        return `Não é permitido mover um orçamento de "${statusLabel(atual)}" para "${statusLabel(novo)}".`;
+    const existe = FASES_ORCAMENTO.some(f => f.status === novo);
+    if (!existe) {
+        return `Fase "${novoStatus}" inválida.`;
     }
 
     return null;
 };
+
     /*
     =================================================
     CARREGAR LISTA DE ORÇAMENTOS
@@ -3400,6 +3294,7 @@ const validarTransicaoStatus = (statusAtual, novoStatus) => {
 
                 itemsByEnvironment[row.ambiente_id].push({
                     id: row.id,
+                    original_item_id: row.id,
                     quantidade: row.quantidade ?? 1,
                     nome_item: row.nome_item || "",
                     altura: row.altura_cm != null
@@ -3455,8 +3350,14 @@ const validarTransicaoStatus = (statusAtual, novoStatus) => {
                         Boolean(row.over_final_novo),
                     over_final_percentual_base:
                         row.over_final_percentual_base ?? null,
-                    over_final_preco_final_travado:
+                     over_final_preco_final_travado:
                         row.over_final_preco_final_travado ?? null,
+                    over_final_valor_com_rt_base:
+                        row.over_final_preco_final_travado != null
+                            ? numberValue(row.valor_mais_rt)
+                            : null,
+                    over_final_preco_contabilizado:
+                        row.over_final_preco_contabilizado ?? 0,
                     over_final_preco_contabilizado:
                         row.over_final_preco_contabilizado ?? 0,
                     
@@ -3480,8 +3381,7 @@ over_final_valor_com_rt_processado:
     cliente:
         quote.cliente || "",
 
-    assistente_responsavel_id:
-        quote.assistente_responsavel_id || "",
+
 
     vendedor_responsavel_id:
         quote.vendedor_responsavel_id || "",
@@ -3509,8 +3409,8 @@ data_vencimento:
         ? String(quote.data_vencimento).slice(0, 10)
         : obterDataVencimentoPadrao(),
 
-status:
-    quote.status || "rascunho",
+    status: statusValue(quote.status || "estruturacao_proposta"),
+
 
     observacoes:
         quote.observacoes ||
@@ -3912,11 +3812,14 @@ const moverOrcamentoKanban = async (idCard, novoStatus) => {
         );
 
         // Exceção: "Em análise" precisa perguntar novamente apenas se da última vez foi reprovada ("Não")
-        const ultimaAnaliseReprovada =
-            statusDestino === "em_analise" &&
-            historicoExistente?.[0]?.dados_preenchidos?.[
-                "Você aprova a estrutura do orçamento?"
-            ] === "Não";
+                                           const ultimaAnaliseReprovada =
+                novoStatus === "em_analise" &&
+                historicoExistente?.[0]?.dados_preenchidos?.[
+                    "Você aprova a estrutura do orçamento?"
+                ] === "Não";
+
+
+
 
         // Se já foi preenchido antes (e não é uma reanálise após reprovação), move direto mantendo os dados salvos
         if (jaPreenchido && !ultimaAnaliseReprovada) {
@@ -4013,9 +3916,20 @@ const efetivarTransicaoFase = async ({
 
         if (histError) throw histError;
 
-        setModalFase(null);
+                setModalFase(null);
+
+        if (isEditor && String(orcamentoAtualId) === String(card.id)) {
+            setOrcamento(atual => ({
+                ...atual,
+                status: faseDestino,
+                data_vencimento: novaDataVencimento
+            }));
+            setStatusSalvo(faseDestino);
+        }
+
         await carregarListaOrcamentos();
-        mostrarAviso(`Card movido para "${statusLabel(faseDestino)}".`, "sucesso");
+        mostrarAviso(`Fase atualizada para "${statusLabel(faseDestino)}".`, "sucesso");
+
     } catch (error) {
         console.error(error);
         mostrarAviso(error.message || "Erro ao mover o card.");
@@ -4252,11 +4166,13 @@ const liberarAlteracaoValorFinal = () => {
             itens: ambiente.itens.map(item => ({
                 ...item,
 
-                over_final_novo: false,
+                                over_final_novo: false,
                 over_final_percentual_base: null,
                 over_final_preco_final_travado: null,
+                over_final_valor_com_rt_base: null,
                 over_final_preco_contabilizado: 0,
                 over_final_valor_com_rt_processado: "",
+
             })),
         }))
     );
@@ -4336,100 +4252,103 @@ const excluirOrcamento = row => {
     */
 
  
-const atualizarCampo = async (campo, valor) => {
+
+ const atualizarCampo = async (campo, valor) => {
 
     if (campo === "status") {
-
         const novoStatus = statusValue(valor);
+        const statusOrigem = statusValue(orcamento.status);
 
-        const mensagemErro = validarTransicaoStatus(
-            statusSalvo,
-            novoStatus
-        );
+        if (statusOrigem === novoStatus) return;
 
-        if (mensagemErro) {
-            mostrarAviso(mensagemErro);
-            return;
-        }
+        let idAtual = String(orcamentoId || urlOrcamentoId || "").trim();
 
-        if (salvando || atualizandoStatus) {
-            return;
-        }
-
-        // Não há registro no banco enquanto o orçamento
-        // ainda não foi criado pela primeira vez.
-        const idAtual = String(
-            orcamentoId ||
-            urlOrcamentoId ||
-            ""
-        ).trim();
-
-        if (!idAtual) {
-
-            setOrcamento(atual => ({
-                ...atual,
-                status: novoStatus
-            }));
-
-            setStatusSalvo(novoStatus);
-
-            mostrarAviso(
-                "Status definido. Ele será gravado quando o orçamento for salvo pela primeira vez.",
-                "sucesso"
-            );
-
-            return;
-        }
-
-        try {
-
-            setAtualizandoStatus(true);
-
-            const { error } = await supabase
-                .from("orcamentos")
-                .update({
-                    status: novoStatus
-                })
-                .eq("id", idAtual);
-
-            if (error) {
-                throw error;
+        // Salva automaticamente os itens, valores e memorial antes de mudar de fase
+        if (podeEditarPlanilha) {
+            const idSalvo = await salvarOrcamento({ silencioso: true });
+            if (!idSalvo) {
+                return; // Interrompe a mudança de fase se houver erro de validação no orçamento
             }
-
-            // Atualiza a interface somente depois
-            // da confirmação de gravação no banco.
-            setOrcamento(atual => ({
-                ...atual,
-                status: novoStatus
-            }));
-
-            setStatusSalvo(novoStatus);
-
-            mostrarAviso(
-                `Status atualizado para ${statusLabel(novoStatus)}.`,
-                "sucesso"
-            );
-
-        } catch (error) {
-
-            console.error(
-                "Erro ao atualizar status do orçamento:",
-                error
-            );
-
-            mostrarAviso(
-                error.message ||
-                "Não foi possível atualizar o status. Tente novamente."
-            );
-
-        } finally {
-
-            setAtualizandoStatus(false);
-
+            idAtual = String(idSalvo).trim();
         }
 
+        if (!idAtual) return;
+
+        const cardEditor = {
+
+            id: idAtual,
+            nome: orcamento.nome,
+            status: statusOrigem
+        };
+
+        const indiceOrigem = FASES_ORCAMENTO.findIndex(f => f.status === statusOrigem);
+        const indiceDestino = FASES_ORCAMENTO.findIndex(f => f.status === novoStatus);
+        const estaVoltando = indiceOrigem > indiceDestino && novoStatus !== "perdidos";
+
+        const fasesComFormulario = [
+            "em_analise",
+            "envio_proposta",
+            "alinhamento",
+            "fechamento",
+            "validacao_venda"
+        ];
+
+        if (!estaVoltando && fasesComFormulario.includes(novoStatus)) {
+            const { data: historicoExistente, error: erroConsulta } = await supabase
+                .from("orcamento_historico_fases")
+                .select("id, dados_preenchidos")
+                .eq("orcamento_id", idAtual)
+                .eq("fase_destino", statusLabel(novoStatus))
+                .order("created_at", { ascending: false });
+
+            const jaPreenchido = !erroConsulta && (historicoExistente || []).some(
+                reg => reg?.dados_preenchidos && Object.keys(reg.dados_preenchidos).length > 0
+            );
+
+            const ultimaAnaliseReprovada =
+                novoStatus === "em_analise" &&
+                historicoExistente?.[0]?.dados_preenchidos?.[
+                    "Você aprova a estrutura do orçamento?"
+                ] === "Não";
+
+            if (!jaPreenchido || ultimaAnaliseReprovada) {
+                setFormFase({
+                    aprova_estrutura: "Sim",
+                    motivo_revisao: "",
+                    canal_envio: "",
+                    destinatario_envio: "",
+                    condicao_pagamento: "Transferência/Pix",
+                    parcelamento: "Não",
+                    parcelas: "2x",
+                    detalhes_alinhamento: "",
+                    data_entrega_projeto: "",
+                    previsao_medicao_piso_forro: "",
+                    previsao_medicao_bancadas: "",
+                    reuniao_onboarding: "Sim",
+                    motivo_onboarding: "",
+                    destinatario_cronograma: "",
+                    observacao_producao: "",
+                    checklist: CHECKLIST_VALIDACAO_VENDA.reduce((acc, item) => ({ ...acc, [item]: false }), {})
+                });
+
+                setModalFase({
+                    orcamento: cardEditor,
+                    faseOrigem: statusOrigem,
+                    faseDestino: novoStatus
+                });
+                return;
+            }
+        }
+
+        await efetivarTransicaoFase({
+            orcamento: cardEditor,
+            faseOrigem: statusOrigem,
+            faseDestino: novoStatus,
+            dadosPreenchidos: {}
+        });
         return;
     }
+
 
     // Os demais campos continuam funcionando como antes.
     // Os demais campos continuam funcionando como antes.
@@ -7564,35 +7483,37 @@ const precoCongelado =
 
 
 
-const assinaturaAtual =
-    `${valorComRt.toFixed(6)}|${percentualItem.toFixed(8)}`;
+const valorComRtBase =
+    item.over_final_valor_com_rt_base !== null &&
+    item.over_final_valor_com_rt_base !== undefined &&
+    item.over_final_valor_com_rt_base !== ""
+        ? numberValue(item.over_final_valor_com_rt_base)
+        : null;
 
-const precoCongeladoEstaAtualizado =
-    item.over_final_valor_com_rt_processado === assinaturaAtual;
-
-const medidaAlteradaNaV3 =
+const valorRealmenteAlteradoNaV3 =
     Number(versaoAtual) >= 3 &&
     !item.over_final_novo &&
     temPrecoCongelado &&
-    !precoCongeladoEstaAtualizado;
+    valorComRt > 0 &&
+    valorComRtBase !== null &&
+    Math.abs(valorComRt - valorComRtBase) > 0.01;
 
-
-// A partir da V3, se o item tiver desconto ou adicional,
-// o preço final acompanha o Valor + Over final atualizado.
 const possuiDescontoOuAdicional =
     numberValue(item.calculadoDescontoAdicional) !== 0;
 
 const deveAtualizarPrecoPeloOver =
     Number(versaoAtual) >= 3 &&
-    possuiDescontoOuAdicional;
-
+    possuiDescontoOuAdicional &&
+    valorComRt > 0 &&
+    (valorComRtBase === null || Math.abs(valorComRt - valorComRtBase) > 0.01);
 
 const precoFinalTodos =
-    deveAtualizarPrecoPeloOver || medidaAlteradaNaV3
+    deveAtualizarPrecoPeloOver || valorRealmenteAlteradoNaV3
         ? precoCalculado
         : overFinalAplicado && precoCongelado !== null
             ? precoCongelado
             : precoCalculado;
+
 
 
                     const overNegociado =
@@ -7717,12 +7638,10 @@ const itensAtualizados = ambiente.itens.map(item => {
     // somente itens novos são recalculados.
     // A partir da V3, itens antigos também podem ser
     // recalculados quando o Valor com RT mudar.
-    if (
-        !item.over_final_novo &&
-        Number(versaoAtual) < 3
-    ) {
-        return item;
-    }
+    if (!item.over_final_novo) {
+    return item;
+}
+
 
    
 
@@ -9467,13 +9386,14 @@ doc.save(
     =================================================
     */
 
-    const salvarOrcamento = async ({
-        criarNovaVersao = false
+      const salvarOrcamento = async ({
+        criarNovaVersao = false,
+        silencioso = false
     } = {}) => {
 
         if (!orcamento.nome.trim()) {
             mostrarAviso("Informe o nome do orçamento.");
-            return;
+            return false;
         }
 
         const allItems = ambientesCalculados.flatMap(
@@ -9482,7 +9402,7 @@ doc.save(
 
         if (!allItems.length) {
             mostrarAviso("Adicione pelo menos um item ao orçamento.");
-            return;
+            return false;
         }
 
         const itemSemBase = allItems.find(
@@ -9491,7 +9411,7 @@ doc.save(
 
         if (itemSemBase) {
             mostrarAviso("Todos os itens precisam ter um item da base selecionado.");
-            return;
+            return false;
         }
 
         const itemSemMdf = allItems.find(
@@ -9499,8 +9419,8 @@ doc.save(
         );
 
         if (itemSemMdf) {
-           mostrarAviso("Todos os itens precisam ter um MDF selecionado.");
-            return;
+            mostrarAviso("Todos os itens precisam ter um MDF selecionado.");
+            return false;
         }
 
         try {
@@ -9512,6 +9432,7 @@ doc.save(
 
             const userResult = await supabase.auth.getUser();
             const userId = userResult.data?.user?.id || null;
+
 
             /*
 =====================================================
@@ -9557,8 +9478,7 @@ const eraNovoOrcamento =
     cliente:
         orcamento.cliente || null,
 
-    assistente_responsavel_id:
-        orcamento.assistente_responsavel_id || null,
+ 
 
     vendedor_responsavel_id:
         orcamento.vendedor_responsavel_id || null,
@@ -9626,8 +9546,7 @@ data_vencimento:
     cliente:
         orcamento.cliente || null,
 
-    assistente_responsavel_id:
-        orcamento.assistente_responsavel_id || null,
+
 
     vendedor_responsavel_id:
         orcamento.vendedor_responsavel_id || null,
@@ -10110,10 +10029,14 @@ const deveCriarNovaVersao =
                                     numberValue(item.calculadoValorComOverAnalista),
                                 over_analista:
                                     numberValue(item.calculadoOverAnalista),
-                                percentual_rt:
+                                 percentual_rt:
                                     numberValue(item.calculadoRtArquitetoPercentual),
                                 valor_mais_rt:
-                                    numberValue(item.calculadoValorComRt),
+                                    overFinalAplicado &&
+                                    !item.over_final_novo &&
+                                    item.over_final_valor_com_rt_base != null
+                                        ? numberValue(item.over_final_valor_com_rt_base)
+                                        : numberValue(item.calculadoValorComRt),
                                 rt:
                                     numberValue(item.calculadoRt),
                                 preco_final:
@@ -10186,6 +10109,151 @@ const deveCriarNovaVersao =
                     }
                 }
             }
+
+                         // =====================================================
+            // SINCRONIZAR MEMORIAL (ADICIONAR, ATUALIZAR E REMOVER ITENS)
+            // =====================================================
+            const { data: ambientesAtuaisBanco } = await supabase
+                .from("orcamento_versao_ambientes")
+                .select("id, nome, ordem")
+                .eq("versao_id", savedVersion.id)
+                .order("ordem", { ascending: true });
+
+            const { data: itensAtuaisBanco } = await supabase
+                .from("orcamento_itens")
+                .select("id, ambiente_id, nome_item, base_item_nome, quantidade, altura_cm, largura_cm, profundidade_cm, mdf_nome, valor_memorial_descritivo, ordem")
+                .eq("versao_id", savedVersion.id)
+                .order("ordem", { ascending: true });
+
+            let idxAtualizar = 0;
+            setAmbientes(prevAmb =>
+                prevAmb.map(amb => ({
+                    ...amb,
+                    itens: amb.itens.map(it => {
+                        const salvo = (itensAtuaisBanco || [])[idxAtualizar];
+                        idxAtualizar += 1;
+                        return salvo ? { ...it, original_item_id: salvo.id } : it;
+                    })
+                }))
+            );
+
+            const { data: memoriaisVinculados } = await supabase
+                .from("memoriais")
+                .select("id")
+                .eq("orcamento_id", quoteId);
+
+            if (Array.isArray(memoriaisVinculados) && memoriaisVinculados.length > 0 && Array.isArray(ambientesAtuaisBanco)) {
+                const gerarAssinaturaItem = (nome, mdf, altCm, largCm, profCm) =>
+                    [
+                        normalizeText(nome || ""),
+                        normalizeText(mdf || ""),
+                        Math.round(Number(altCm || 0)),
+                        Math.round(Number(largCm || 0)),
+                        Math.round(Number(profCm || 0))
+                    ].join("|");
+
+                const mapaIdAntigoParaNovo = new Map();
+                let cursorBanco = 0;
+
+                ambientesCalculados.forEach(amb => {
+                    amb.itens.forEach(itemLocal => {
+                        const itemSalvo = (itensAtuaisBanco || [])[cursorBanco];
+                        cursorBanco += 1;
+                        if (itemSalvo) {
+                            if (itemLocal.id) mapaIdAntigoParaNovo.set(String(itemLocal.id), String(itemSalvo.id));
+                            if (itemLocal.original_item_id) mapaIdAntigoParaNovo.set(String(itemLocal.original_item_id), String(itemSalvo.id));
+                        }
+                    });
+                });
+
+                for (const mem of memoriaisVinculados) {
+                    const { data: versoesMem } = await supabase
+                        .from("memorial_versoes")
+                        .select("*")
+                        .eq("memorial_id", mem.id)
+                        .order("numero", { ascending: false })
+                        .limit(1);
+
+                    const ultimaVersaoMem = versoesMem?.[0];
+                    if (!ultimaVersaoMem || !Array.isArray(ultimaVersaoMem.itens)) continue;
+
+                    const itensAntigosMem = ultimaVersaoMem.itens.flatMap(a => a.itens || []);
+                    const antigosPorNovoId = new Map();
+                    const poolAntigosPorAssinatura = new Map();
+
+                    itensAntigosMem.forEach(itemMem => {
+                        const novoId = mapaIdAntigoParaNovo.get(String(itemMem.item_orcamento_id || ""));
+                        if (novoId && !antigosPorNovoId.has(novoId)) {
+                            antigosPorNovoId.set(novoId, itemMem);
+                        }
+                        const ass = gerarAssinaturaItem(
+                            itemMem.nome_item,
+                            itemMem.cor_mdf,
+                            itemMem.altura !== "" && itemMem.altura != null ? Number(itemMem.altura) * 100 : 0,
+                            itemMem.largura !== "" && itemMem.largura != null ? Number(itemMem.largura) * 100 : 0,
+                            itemMem.profundidade !== "" && itemMem.profundidade != null ? Number(itemMem.profundidade) * 100 : 0
+                        );
+                        if (!poolAntigosPorAssinatura.has(ass)) poolAntigosPorAssinatura.set(ass, []);
+                        poolAntigosPorAssinatura.get(ass).push(itemMem);
+                    });
+
+                    const usadosMem = new Set();
+
+                    const ambientesSincronizados = ambientesAtuaisBanco.map(ambBanco => {
+                        const itensDoAmbiente = (itensAtuaisBanco || [])
+                            .filter(i => String(i.ambiente_id) === String(ambBanco.id))
+                            .map(itemBanco => {
+                                let itemMemExistente = antigosPorNovoId.get(String(itemBanco.id));
+
+                                if (!itemMemExistente || usadosMem.has(itemMemExistente)) {
+                                    const assBanco = gerarAssinaturaItem(
+                                        itemBanco.nome_item || itemBanco.base_item_nome,
+                                        itemBanco.mdf_nome,
+                                        itemBanco.altura_cm,
+                                        itemBanco.largura_cm,
+                                        itemBanco.profundidade_cm
+                                    );
+                                    const candidatos = poolAntigosPorAssinatura.get(assBanco) || [];
+                                    itemMemExistente = candidatos.find(c => !usadosMem.has(c)) || null;
+                                }
+
+                                if (itemMemExistente) usadosMem.add(itemMemExistente);
+
+                                return {
+                                    id: itemMemExistente?.id || createId(),
+                                    item_orcamento_id: itemBanco.id,
+                                    quantidade: itemBanco.quantidade ?? 0,
+                                    nome_item: itemBanco.nome_item || itemBanco.base_item_nome || "Item",
+                                    altura: itemBanco.altura_cm == null ? "" : Number(itemBanco.altura_cm) / 100,
+                                    largura: itemBanco.largura_cm == null ? "" : Number(itemBanco.largura_cm) / 100,
+                                    profundidade: itemBanco.profundidade_cm == null ? "" : Number(itemBanco.profundidade_cm) / 100,
+                                    cor_mdf: itemBanco.mdf_nome || "",
+                                    valor_memorial: itemBanco.valor_memorial_descritivo ?? 0,
+                                    descricao_comercial: itemMemExistente?.descricao_comercial || "",
+                                    descricao_coordenador: itemMemExistente?.descricao_coordenador || "",
+                                    fotos_comercial: itemMemExistente?.fotos_comercial || [],
+                                    fotos_coordenador: itemMemExistente?.fotos_coordenador || []
+                                };
+                            });
+
+                        return {
+                            id: ambBanco.id,
+                            nome: ambBanco.nome || "Ambiente",
+                            itens: itensDoAmbiente
+                        };
+                    });
+
+                    await supabase
+                        .from("memorial_versoes")
+                        .update({
+                            itens: ambientesSincronizados,
+                            updated_at: new Date().toISOString()
+                        })
+                        .eq("id", ultimaVersaoMem.id);
+                }
+            }
+
+
 
             if (deveCriarNovaVersao) {
                 const { error: quoteVersionError } =
@@ -10282,11 +10350,15 @@ const deveCriarNovaVersao =
                 });
             }
 
-            const mensagem = deveCriarNovaVersao
-                ? `Nova versão V${versaoNumero} criada com sucesso.`
-                : `Versão V${versaoNumero} atualizada com sucesso.`;
+                                    if (!silencioso) {
+                const mensagem = deveCriarNovaVersao
+                    ? `Nova versão V${versaoNumero} criada com sucesso.`
+                    : `Versão V${versaoNumero} atualizada com sucesso.`;
 
-                    mostrarAviso(mensagem, "sucesso");
+                mostrarAviso(mensagem, "sucesso");
+            }
+
+            return quoteId;
 
 
         } catch (error) {
@@ -10300,10 +10372,13 @@ const deveCriarNovaVersao =
 
             mostrarAviso(error.message || "Não foi possível salvar o orçamento.");
 
+            return false;
+
         } finally {
             setSalvando(false);
         }
     };
+
 
 
     /*
@@ -10477,18 +10552,25 @@ const orcamentosFiltrados = listaOrcamentos.filter(item => {
             item.vendedor_responsavel_nome || ""
         );
 
-    // 👉 Entra exatamente aqui (substituindo o return antigo):
     const correspondeTemperatura =
         !filtroTemperatura ||
         normalizeText(item.temperatura) === normalizeText(filtroTemperatura);
 
-    return correspondeTemperatura && (
+    const vencido = estaVencido(item.data_vencimento, item.status);
+
+    const correspondeVencimento =
+        !filtroVencimento ||
+        (filtroVencimento === "vencidos" && vencido) ||
+        (filtroVencimento === "no_prazo" && !vencido);
+
+    return correspondeTemperatura && correspondeVencimento && (
         cliente.includes(pesquisa) ||
         nomeOrcamento.includes(pesquisa) ||
         nomeVendedor.includes(pesquisa)
     );
 
 });
+
 
 
 
@@ -10559,6 +10641,123 @@ const orcamentosPorStatus = colunasKanban.reduce(
     RENDER
     =================================================
     */
+
+        const renderModalFase = () => {
+        if (!modalFase) return null;
+
+        return (
+            <div className="orcamento-modal-overlay">
+                <div className="orcamento-modal" style={{ maxWidth: "640px", width: "95%", maxHeight: "90vh", overflowY: "auto" }}>
+                    <div className="orcamento-modal-header">
+                        <h3>Fase: {statusLabel(modalFase.faseDestino)}</h3>
+                        <button type="button" className="orcamento-modal-fechar" onClick={() => setModalFase(null)}>
+                            <FiX />
+                        </button>
+                    </div>
+
+                    <form onSubmit={confirmarFormularioFase} className="orcamento-fase-form">
+                        {modalFase.faseDestino === "em_analise" && (
+                            <>
+                                <label>Você aprova a estrutura do orçamento?</label>
+                                <select value={formFase.aprova_estrutura} onChange={e => setFormFase(p => ({ ...p, aprova_estrutura: e.target.value }))}>
+                                    <option value="Sim">Sim</option>
+                                    <option value="Não">Não</option>
+                                </select>
+                                {formFase.aprova_estrutura === "Não" && (
+                                    <>
+                                        <label>O que precisa ser revisado? *</label>
+                                        <textarea rows={6} value={formFase.motivo_revisao} onChange={e => setFormFase(p => ({ ...p, motivo_revisao: e.target.value }))} />
+                                    </>
+                                )}
+                            </>
+                        )}
+
+                        {modalFase.faseDestino === "envio_proposta" && (
+                            <>
+                                <label>O orçamento foi enviado por qual canal? *</label>
+                                <input type="text" value={formFase.canal_envio} onChange={e => setFormFase(p => ({ ...p, canal_envio: e.target.value }))} />
+                                <label>A quem o orçamento foi enviado? *</label>
+                                <input type="text" value={formFase.destinatario_envio} onChange={e => setFormFase(p => ({ ...p, destinatario_envio: e.target.value }))} />
+                            </>
+                        )}
+
+                        {modalFase.faseDestino === "alinhamento" && (
+                            <>
+                                <label>Condições de pagamento</label>
+                                <select value={formFase.condicao_pagamento} onChange={e => setFormFase(p => ({ ...p, condicao_pagamento: e.target.value }))}>
+                                    {FORMAS_PAGAMENTO.map(fp => <option key={fp} value={fp}>{fp}</option>)}
+                                </select>
+                                <label>Parcelamento</label>
+                                <select value={formFase.parcelamento} onChange={e => setFormFase(p => ({ ...p, parcelamento: e.target.value }))}>
+                                    <option value="Não">Não</option>
+                                    <option value="Sim">Sim</option>
+                                </select>
+                                {formFase.parcelamento === "Sim" && (
+                                    <>
+                                        <label>Número de parcelas</label>
+                                        <select value={formFase.parcelas} onChange={e => setFormFase(p => ({ ...p, parcelas: e.target.value }))}>
+                                            {Array.from({ length: 11 }, (_, i) => `${i + 2}x`).map(p => <option key={p} value={p}>{p}</option>)}
+                                        </select>
+                                    </>
+                                )}
+                                <label>Detalhes</label>
+                                <textarea rows={4} value={formFase.detalhes_alinhamento} onChange={e => setFormFase(p => ({ ...p, detalhes_alinhamento: e.target.value }))} />
+                            </>
+                        )}
+                        {modalFase.faseDestino === "fechamento" && (
+                            <>
+                                <label>Data prevista para entrega do projeto</label>
+                                <input type="date" value={formFase.data_entrega_projeto} onChange={e => setFormFase(p => ({ ...p, data_entrega_projeto: e.target.value }))} />
+                                <label>Previsão de medição - Piso/Forro</label>
+                                <input type="date" value={formFase.previsao_medicao_piso_forro} onChange={e => setFormFase(p => ({ ...p, previsao_medicao_piso_forro: e.target.value }))} />
+                                <label>Previsão de medição - Bancadas</label>
+                                <input type="date" value={formFase.previsao_medicao_bancadas} onChange={e => setFormFase(p => ({ ...p, previsao_medicao_bancadas: e.target.value }))} />
+                                <label>A reunião de onboarding deve acontecer?</label>
+                                <select value={formFase.reuniao_onboarding} onChange={e => setFormFase(p => ({ ...p, reuniao_onboarding: e.target.value }))}>
+                                    <option value="Sim">Sim</option>
+                                    <option value="Não">Não</option>
+                                </select>
+                                <label>Motivo ({formFase.reuniao_onboarding}) *</label>
+                                <textarea rows={3} value={formFase.motivo_onboarding} onChange={e => setFormFase(p => ({ ...p, motivo_onboarding: e.target.value }))} />
+                                <label>Quem deverá receber o cronograma e os relatórios</label>
+                                <input type="text" value={formFase.destinatario_cronograma} onChange={e => setFormFase(p => ({ ...p, destinatario_cronograma: e.target.value }))} />
+                                <label>Observação para produção</label>
+                                <textarea rows={4} value={formFase.observacao_producao} onChange={e => setFormFase(p => ({ ...p, observacao_producao: e.target.value }))} />
+                            </>
+                        )}
+
+                        {modalFase.faseDestino === "validacao_venda" && (
+                            <div className="orcamento-checklist-validacao">
+                                {CHECKLIST_VALIDACAO_VENDA.map(item => (
+                                    <label key={item}>
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(formFase.checklist?.[item])}
+                                            onChange={e => setFormFase(p => ({ ...p, checklist: { ...p.checklist, [item]: e.target.checked } }))}
+                                        />
+                                        <span>{item}</span>
+                                    </label>
+                                ))}
+                            </div>
+                        )}
+
+                        <div className="orcamento-modal-acoes" style={{ marginTop: "16px" }}>
+                            <button type="button" className="orcamento-modal-cancelar" onClick={() => setModalFase(null)}>Cancelar</button>
+                            {modalFase.faseDestino === "validacao_venda" ? (
+                                <>
+                                    <button type="button" style={{ background: "#dc2626", color: "#fff", border: "1px solid #dc2626" }} onClick={e => confirmarFormularioFase(e, "revisar")}>Revisar</button>
+                                    <button type="submit" className="orcamento-modal-confirmar">Confirmar</button>
+                                </>
+                            ) : (
+                                <button type="submit" className="orcamento-modal-confirmar">Salvar e Avançar</button>
+                            )}
+                        </div>
+                    </form>
+                </div>
+            </div>
+        );
+    };
+
 
     if (!isEditor) {
 
@@ -10745,6 +10944,18 @@ const orcamentosPorStatus = colunasKanban.reduce(
                 Temperatura: {temp}
             </option>
         ))}
+    </select>
+
+
+  {/* Seletor para filtrar os cards por vencimento */}
+    <select
+        value={filtroVencimento}
+        onChange={e => setFiltroVencimento(e.target.value)}
+        style={{ padding: "8px 12px", borderRadius: "6px", border: "1px solid #d1d5db" }}
+    >
+        <option value="">Todos os prazos</option>
+        <option value="vencidos">Somente vencidos</option>
+        <option value="no_prazo">Dentro do prazo</option>
     </select>
 
 </div>
@@ -10973,11 +11184,13 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                           }
                                 }
                             >
-                                {textoRestante}
+                                                                {textoRestante}
                             </span>
                         )}
                     </div>
                 </div>
+
+            
 
 
             {/* TOPO */}
@@ -11010,12 +11223,7 @@ const orcamentosPorStatus = colunasKanban.reduce(
                     <strong>{row.arquiteto_empresa || "—"}</strong>
                 </div>
 
-                <div>
-                    
-                    <strong>
-                        {row.assistente_responsavel_nome || "—"}
-                    </strong>
-                </div>
+                
 
                 <div>
                     <span>Vendedor responsável</span>
@@ -11109,17 +11317,23 @@ const orcamentosPorStatus = colunasKanban.reduce(
                     Informações
                 </button>
 
-                <button
-                    type="button"
-                    className="orcamento-lista-editar"
-                    onClick={() => editarOrcamento(row)}
-                    title="Abrir planilha do orçamento"
-                >
-                    <FiEdit2 />
-                    Planilha
-                </button>
+               <button
+    type="button"
+    className="orcamento-lista-editar"
+    onClick={() => editarOrcamento(row)}
+    title={
+        ["estruturacao_proposta", "revisao_proposta"].includes(statusValue(row.status))
+            ? "Editar planilha do orçamento"
+            : "Visualizar orçamento completo"
+    }
+>
+    <FiEdit2 />
+    {["estruturacao_proposta", "revisao_proposta"].includes(statusValue(row.status))
+        ? "Planilha"
+        : "Ver orçamento"}
+</button>
 
-                <button
+                                <button
                     type="button"
                     className="orcamento-lista-excluir"
                     onClick={() => excluirOrcamento(row)}
@@ -11130,12 +11344,13 @@ const orcamentosPorStatus = colunasKanban.reduce(
 
             </div>
 
-                                                            </article>
+        </article>
                                 );
                             })
                         )}
 
                     </div>
+
 
 
 
@@ -11227,7 +11442,7 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                         {bairrosDisponiveis.filter(b => !dadosNovoOrcamento.cidade || normalizeText(b.cidade_nome) === normalizeText(dadosNovoOrcamento.cidade)).map(b => <option key={b.id} value={b.nome} />)}
                                     </datalist>
                                 </div>
-                                <div className="orcamento-modal-acoes" style={{ gridColumn: "1 / -1" }}>
+                                                                                              <div className="orcamento-modal-acoes" style={{ gridColumn: "1 / -1" }}>
                                     <button type="button" className="orcamento-modal-cancelar" onClick={() => setModalNovoOrcamentoAberto(false)}>Cancelar</button>
                                     <button type="submit" className="orcamento-modal-confirmar">Gerar Orçamento</button>
                                 </div>
@@ -11235,121 +11450,11 @@ const orcamentosPorStatus = colunasKanban.reduce(
                         </div>
                     </div>
                 )}
-                                {modalFase && (
-                    <div className="orcamento-modal-overlay">
-                        <div className="orcamento-modal" style={{ maxWidth: "640px", width: "95%", maxHeight: "90vh", overflowY: "auto" }}>
-                            <div className="orcamento-modal-header">
-                                <h3>Fase: {statusLabel(modalFase.faseDestino)}</h3>
-                                <button type="button" className="orcamento-modal-fechar" onClick={() => setModalFase(null)}>
-                                    <FiX />
-                                </button>
-                            </div>
 
-                            <form onSubmit={confirmarFormularioFase} className="orcamento-fase-form">
-                                {modalFase.faseDestino === "em_analise" && (
-                                    <>
-                                        <label>Você aprova a estrutura do orçamento?</label>
-                                        <select value={formFase.aprova_estrutura} onChange={e => setFormFase(p => ({ ...p, aprova_estrutura: e.target.value }))}>
-                                            <option value="Sim">Sim</option>
-                                            <option value="Não">Não</option>
-                                        </select>
-                                        {formFase.aprova_estrutura === "Não" && (
-                                            <>
-                                                <label>O que precisa ser revisado? *</label>
-                                                <textarea rows={6} value={formFase.motivo_revisao} onChange={e => setFormFase(p => ({ ...p, motivo_revisao: e.target.value }))} />
-                                            </>
-                                        )}
-                                    </>
-                                )}
+                {renderModalFase()}
 
-                                {modalFase.faseDestino === "envio_proposta" && (
-                                    <>
-                                        <label>O orçamento foi enviado por qual canal? *</label>
-                                        <input type="text" value={formFase.canal_envio} onChange={e => setFormFase(p => ({ ...p, canal_envio: e.target.value }))} />
-                                        <label>A quem o orçamento foi enviado? *</label>
-                                        <input type="text" value={formFase.destinatario_envio} onChange={e => setFormFase(p => ({ ...p, destinatario_envio: e.target.value }))} />
-                                    </>
-                                )}
-
-                                {modalFase.faseDestino === "alinhamento" && (
-                                    <>
-                                        <label>Condições de pagamento</label>
-                                        <select value={formFase.condicao_pagamento} onChange={e => setFormFase(p => ({ ...p, condicao_pagamento: e.target.value }))}>
-                                            {FORMAS_PAGAMENTO.map(fp => <option key={fp} value={fp}>{fp}</option>)}
-                                        </select>
-                                        <label>Parcelamento</label>
-                                        <select value={formFase.parcelamento} onChange={e => setFormFase(p => ({ ...p, parcelamento: e.target.value }))}>
-                                            <option value="Não">Não</option>
-                                            <option value="Sim">Sim</option>
-                                        </select>
-                                        {formFase.parcelamento === "Sim" && (
-                                            <>
-                                                <label>Número de parcelas</label>
-                                                <select value={formFase.parcelas} onChange={e => setFormFase(p => ({ ...p, parcelas: e.target.value }))}>
-                                                    {Array.from({ length: 11 }, (_, i) => `${i + 2}x`).map(p => <option key={p} value={p}>{p}</option>)}
-                                                </select>
-                                            </>
-                                        )}
-                                        <label>Detalhes</label>
-                                        <textarea rows={4} value={formFase.detalhes_alinhamento} onChange={e => setFormFase(p => ({ ...p, detalhes_alinhamento: e.target.value }))} />
-                                    </>
-                                )}
-
-                                {modalFase.faseDestino === "fechamento" && (
-                                    <>
-                                        <label>Data prevista para entrega do projeto</label>
-                                        <input type="date" value={formFase.data_entrega_projeto} onChange={e => setFormFase(p => ({ ...p, data_entrega_projeto: e.target.value }))} />
-                                        <label>Previsão de medição - Piso/Forro</label>
-                                        <input type="date" value={formFase.previsao_medicao_piso_forro} onChange={e => setFormFase(p => ({ ...p, previsao_medicao_piso_forro: e.target.value }))} />
-                                        <label>Previsão de medição - Bancadas</label>
-                                        <input type="date" value={formFase.previsao_medicao_bancadas} onChange={e => setFormFase(p => ({ ...p, previsao_medicao_bancadas: e.target.value }))} />
-                                        <label>A reunião de onboarding deve acontecer?</label>
-                                        <select value={formFase.reuniao_onboarding} onChange={e => setFormFase(p => ({ ...p, reuniao_onboarding: e.target.value }))}>
-                                            <option value="Sim">Sim</option>
-                                            <option value="Não">Não</option>
-                                        </select>
-                                        <label>Motivo ({formFase.reuniao_onboarding}) *</label>
-                                        <textarea rows={3} value={formFase.motivo_onboarding} onChange={e => setFormFase(p => ({ ...p, motivo_onboarding: e.target.value }))} />
-                                        <label>Quem deverá receber o cronograma e os relatórios</label>
-                                        <input type="text" value={formFase.destinatario_cronograma} onChange={e => setFormFase(p => ({ ...p, destinatario_cronograma: e.target.value }))} />
-                                        <label>Observação para produção</label>
-                                        <textarea rows={4} value={formFase.observacao_producao} onChange={e => setFormFase(p => ({ ...p, observacao_producao: e.target.value }))} />
-                                    </>
-                                )}
-
-                                {modalFase.faseDestino === "validacao_venda" && (
-                                    <div className="orcamento-checklist-validacao">
-                                        {CHECKLIST_VALIDACAO_VENDA.map(item => (
-                                            <label key={item}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={Boolean(formFase.checklist?.[item])}
-                                                    onChange={e => setFormFase(p => ({ ...p, checklist: { ...p.checklist, [item]: e.target.checked } }))}
-                                                />
-                                                <span>{item}</span>
-                                            </label>
-                                        ))}
-                                    </div>
-                                )}
-
-                                <div className="orcamento-modal-acoes" style={{ marginTop: "16px" }}>
-                                    <button type="button" className="orcamento-modal-cancelar" onClick={() => setModalFase(null)}>Cancelar</button>
-                                    {modalFase.faseDestino === "validacao_venda" ? (
-                                        <>
-                                            <button type="button" style={{ background: "#dc2626", color: "#fff", border: "1px solid #dc2626" }} onClick={e => confirmarFormularioFase(e, "revisar")}>Revisar</button>
-                                            <button type="submit" className="orcamento-modal-confirmar">Confirmar</button>
-                                        </>
-                                    ) : (
-                                        <button type="submit" className="orcamento-modal-confirmar">Salvar e Avançar</button>
-                                    )}
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                )}
-
-                
                 {cardDetalhes && (
+
                     <div className="orcamento-modal-overlay">
                         <div className="orcamento-modal" style={{ maxWidth: "760px", width: "95%", maxHeight: "90vh", overflowY: "auto" }}>
                             <div className="orcamento-modal-header">
@@ -11444,39 +11549,7 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                         </select>
                                     </div>
 
-                                    <div className="orcamento-field">
-    <label>Cidade</label>
-    <input
-        type="text"
-        list="lista-cidades-editor"
-        placeholder="Digite ou escolha a cidade..."
-        value={orcamento.cidade || ""}
-        onChange={event => atualizarCampo("cidade", event.target.value)}
-    />
-    <datalist id="lista-cidades-editor">
-        {cidadesDisponiveis.map(c => (
-            <option key={c.id} value={c.nome} />
-        ))}
-    </datalist>
-</div>
-
-<div className="orcamento-field">
-    <label>Bairro</label>
-    <input
-        type="text"
-        list="lista-bairros-editor"
-        placeholder="Digite ou escolha o bairro..."
-        value={orcamento.bairro || ""}
-        onChange={event => atualizarCampo("bairro", event.target.value)}
-    />
-    <datalist id="lista-bairros-editor">
-        {bairrosDisponiveis
-            .filter(b => !orcamento.cidade || normalizeText(b.cidade_nome) === normalizeText(orcamento.cidade))
-            .map(b => (
-                <option key={b.id} value={b.nome} />
-            ))}
-    </datalist>
-</div>
+ 
                                     <div className="orcamento-modal-acoes" style={{ gridColumn: "1 / -1" }}>
                                         <button type="submit" className="orcamento-modal-confirmar">Salvar Alterações</button>
                                     </div>
@@ -11697,7 +11770,8 @@ const orcamentosPorStatus = colunasKanban.reduce(
 
     return (
 
-        <div className="tabela-orcamento-page">
+        <div className={`tabela-orcamento-page ${!podeEditarPlanilha ? "orcamento-somente-leitura" : ""}`}>
+
             {avisoPersonalizado && (
     <div
         className={`orcamento-toast orcamento-toast-${avisoPersonalizado.tipo}`}
@@ -11749,19 +11823,40 @@ const orcamentosPorStatus = colunasKanban.reduce(
                         }
                     }}
                 >
-                    Confirmar
+                                        Confirmar
                 </button>
             </div>
         </div>
     </div>
 )}
 
+            {renderModalFase()}
 
             {/* =================================================
                 TOPO
             ================================================= */}
 
             <div className="tabela-orcamento-topo">
+
+                {!podeEditarPlanilha && (
+    <div
+        style={{
+            padding: "12px 16px",
+            marginBottom: "16px",
+            borderRadius: "10px",
+            border: "1px solid #e7ded6",
+            background: "#fcfaf8",
+            color: "#765c4a",
+            fontSize: "13px",
+            fontWeight: 600
+        }}
+    >
+        Modo de visualização: este orçamento está na fase{" "}
+        <strong>{statusLabel(orcamento.status)}</strong>. Para editar itens ou valores, mova o card para{" "}
+        <strong>Estruturação da proposta</strong> ou <strong>Revisão da proposta</strong>.
+    </div>
+)}
+
 
                 <button
                     type="button"
@@ -11785,78 +11880,53 @@ const orcamentosPorStatus = colunasKanban.reduce(
 
                 <div className="tabela-orcamento-topo-acoes">
 
-                    {orcamentoAtualId && (
-                        <button
-                            type="button"
-                            className="orcamento-nova-versao"
-                            onClick={
-                                () =>
-                                    salvarOrcamento({
-                                        criarNovaVersao: true
-                                    })
-                            }
-                            disabled={salvando}
-                        >
+                    {podeEditarPlanilha && orcamentoAtualId && (
+    <button
+        type="button"
+        className="orcamento-nova-versao"
+        onClick={() => salvarOrcamento({ criarNovaVersao: true })}
+        disabled={salvando}
+    >
+        <FiPlus />
+        <span>Nova versão</span>
+    </button>
+)}
 
-                            <FiPlus />
+<button
+    type="button"
+    className="orcamento-nova-versao"
+    onClick={gerarPdfOrcamento}
+    disabled={
+        carregandoBase ||
+        salvando ||
+        !ambientesCalculados.some(ambiente =>
+            ambiente.itens.some(item => item.base_item_id)
+        )
+    }
+>
+    <FiDownload />
+    <span>Baixar PDF</span>
+</button>
 
-                            <span>
-                                Nova versão
-                            </span>
+{podeEditarPlanilha && (
+    <button
+        type="button"
+        className="orcamento-salvar"
+        onClick={() => salvarOrcamento()}
+        disabled={salvando}
+    >
+        <FiSave />
+        <span>
+            {salvando
+                ? "Salvando..."
+                : orcamentoAtualId
+                    ? `Salvar V${versaoAtual || ""}`
+                    : "Salvar orçamento"}
+        </span>
+    </button>
+)}
 
-                        </button>
-                    )}
-
-                    <button
-                        type="button"
-                        className="orcamento-nova-versao"
-                        onClick={
-                            gerarPdfOrcamento
-                        }
-            disabled={
-    carregandoBase ||
-    salvando ||
-    !ambientesCalculados.some(
-        ambiente =>
-            ambiente.itens.some(
-                item =>
-                    item.base_item_id
-            )
-    )
-}
-                    >
-
-                        <FiDownload />
-
-                        <span>
-                            Baixar PDF
-                        </span>
-
-                    </button>
-
-
-                    <button
-                        type="button"
-                        className="orcamento-salvar"
-                        onClick={
-                            () =>
-                                salvarOrcamento()
-                        }
-                        disabled={salvando}
-                    >
-
-                        <FiSave />
-
-                        <span>
-    {salvando
-        ? "Salvando..."
-        : orcamentoAtualId
-            ? `Salvar V${versaoAtual || ""}`
-            : "Salvar orçamento"}
-</span>
-
-                    </button>
-
+                   
                 </div>
 
             </div>
@@ -12062,67 +12132,47 @@ const orcamentosPorStatus = colunasKanban.reduce(
     />
 </div>
 
+<div className="orcamento-field">
+    <label>Cidade</label>
+    <input
+        type="text"
+        list="lista-cidades-editor"
+        placeholder="Digite ou escolha a cidade..."
+        value={orcamento.cidade || ""}
+        onChange={event => atualizarCampo("cidade", event.target.value)}
+    />
+    <datalist id="lista-cidades-editor">
+        {cidadesDisponiveis.map(c => (
+            <option key={c.id} value={c.nome} />
+        ))}
+    </datalist>
+</div>
+
+<div className="orcamento-field">
+    <label>Bairro</label>
+    <input
+        type="text"
+        list="lista-bairros-editor"
+        placeholder="Digite ou escolha o bairro..."
+        value={orcamento.bairro || ""}
+        onChange={event => atualizarCampo("bairro", event.target.value)}
+    />
+    <datalist id="lista-bairros-editor">
+        {bairrosDisponiveis
+            .filter(b => !orcamento.cidade || normalizeText(b.cidade_nome) === normalizeText(orcamento.cidade))
+            .map(b => (
+                <option key={b.id} value={b.nome} />
+            ))}
+    </datalist>
+</div>
+
+
                     <div className="orcamento-field">
-                    <div className="orcamento-field">
+                    
 
    
 
-    <select
-        value={
-            orcamento.assistente_responsavel_id
-        }
-        onChange={
-            event =>
-                atualizarCampo(
-                    "assistente_responsavel_id",
-                    event.target.value
-                )
-        }
-        disabled={
-            carregandoResponsaveis
-        }
-    >
-
-        <option value="">
-            {
-                carregandoResponsaveis
-                    ? "Carregando usuários..."
-                    : "Selecione o assistente"
-            }
-        </option>
-
-        {
-            usuariosResponsaveis.map(
-                usuario => {
-
-                    const nomeExibicao =
-                        usuario.nome ||
-                        usuario.username ||
-                        usuario.email ||
-                        "Usuário";
-
-                    return (
-
-                        <option
-                            key={
-                                usuario.id
-                            }
-                            value={
-                                usuario.id
-                            }
-                        >
-                            {nomeExibicao}
-                        </option>
-
-                    );
-
-                }
-            )
-        }
-
-    </select>
-
-</div>
+    
 
 
 <div className="orcamento-field">
@@ -12320,14 +12370,15 @@ const orcamentosPorStatus = colunasKanban.reduce(
 </div>
 
 
-                    <div className="orcamento-field">
+                                        <div className="orcamento-field">
 
                         <label>
-                            Status
+                            Status (Fase atual)
                         </label>
 
                         <select
-    value={orcamento.status}
+    id="orcamento-status-fase"
+    value={statusValue(orcamento.status)}
     disabled={salvando || atualizandoStatus}
     onChange={event =>
         atualizarCampo(
@@ -12336,40 +12387,16 @@ const orcamentosPorStatus = colunasKanban.reduce(
         )
     }
 >
-    <option
-    value="rascunho"
-    disabled={statusSalvo !== "rascunho"}
->
-    Rascunho
-</option>
 
-<option
-    value="em_analise"
-    disabled={
-        !["rascunho", "em_analise", "aprovado"].includes(statusSalvo)
-    }
->
-    Em análise
-</option>
-
-<option
-    value="aprovado"
-    disabled={
-        !["em_analise", "aprovado"].includes(statusSalvo)
-    }
->
-    Aprovado
-</option>
-
-<option
-    value="cancelado"
-    disabled={statusSalvo === "cancelado"}
->
-    Cancelado
-</option>
-</select>
+                            {FASES_ORCAMENTO.map(fase => (
+                                <option key={fase.status} value={fase.status}>
+                                    {fase.titulo}
+                                </option>
+                            ))}
+                        </select>
 
                     </div>
+
 
 
                     <div className="orcamento-field orcamento-field-full">
@@ -15090,18 +15117,18 @@ ambientesCalculados.forEach(ambiente => {
         );
 
         precosIniciais.push({
-            chave: `${ambiente.id}::${item.id}`,
+    chave: `${ambiente.id}::${item.id}`,
+    valorComRt,
+    preco: Math.round(
+        (
+            valorComRt *
+            (1 + percentualInicial)
+        ) / 10
+    ) * 10,
+    assinatura:
+        `${valorComRt.toFixed(6)}|${percentualInicial.toFixed(8)}`
+});
 
-            preco: Math.round(
-                (
-                    valorComRt *
-                    (1 + percentualInicial)
-                ) / 10
-            ) * 10,
-
-            assinatura:
-                `${valorComRt.toFixed(6)}|${percentualInicial.toFixed(8)}`
-        });
 
     });
 });
@@ -15126,37 +15153,25 @@ ambientesCalculados.forEach(ambiente => {
                             const precosPorChave = new Map(precosIniciais.map(item => [item.chave, item.preco]));
 
                             
-const assinaturasPorChave = new Map(
-    precosIniciais.map(item => [
-        item.chave,
-        item.assinatura
-    ])
+const valoresRtBasePorChave = new Map(
+    precosIniciais.map(item => [item.chave, item.valorComRt])
 );
 
 setAmbientes(atual => atual.map(ambiente => ({
     ...ambiente,
-
     itens: ambiente.itens.map(item => {
-
         const chave = `${ambiente.id}::${item.id}`;
-
         return {
             ...item,
-
             over_final_novo: false,
-
-            over_final_percentual_base:
-                percentualInicial,
-
-            over_final_preco_final_travado:
-                precosPorChave.get(chave) ?? 0,
-
-            over_final_valor_com_rt_processado:
-                assinaturasPorChave.get(chave) ?? ""
+            over_final_percentual_base: percentualInicial,
+            over_final_preco_final_travado: precosPorChave.get(chave) ?? 0,
+            over_final_valor_com_rt_base: valoresRtBasePorChave.get(chave) ?? 0,
+            over_final_valor_com_rt_processado: assinaturasPorChave.get(chave) ?? ""
         };
-
     })
 })));
+
 
 
                             setOverFinalAplicado(true);
