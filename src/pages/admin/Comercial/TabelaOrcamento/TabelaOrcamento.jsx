@@ -3793,7 +3793,6 @@ const moverOrcamentoKanban = async (idCard, novoStatus) => {
     const fasesComFormulario = [
         "em_analise",
         "envio_proposta",
-        "alinhamento",
         "fechamento",
         "validacao_venda"
     ];
@@ -4012,17 +4011,26 @@ const confirmarFormularioFase = async (event, acaoValidacao = "confirmar") => {
     }
 
     // 4. FECHAMENTO
+        // FECHAMENTO (agora inclui os campos de pagamento e detalhes)
     if (faseDestino === "fechamento") {
         if (!String(formFase.motivo_onboarding || "").trim()) {
             mostrarAviso("Informe o motivo sobre a reunião de onboarding.");
             return;
         }
+        const resumoDetalhes = [
+            formFase.detalhes_alinhamento?.trim(),
+            formFase.observacao_producao?.trim()
+        ].filter(Boolean).join(" | ");
+
         await efetivarTransicaoFase({
             orcamento: card,
             faseOrigem,
             faseDestino: "fechamento",
-            comentario: formFase.observacao_producao || "",
+            comentario: resumoDetalhes,
             dadosPreenchidos: {
+                "Condições de pagamento": formFase.condicao_pagamento,
+                "Parcelamento": formFase.parcelamento === "Sim" ? `Sim (${formFase.parcelas})` : "Não",
+                "Detalhes": formFase.detalhes_alinhamento || "—",
                 "Data prevista para entrega do projeto": formFase.data_entrega_projeto || "—",
                 "Previsão de medição - Piso/Forro": formFase.previsao_medicao_piso_forro || "—",
                 "Previsão de medição - Bancadas": formFase.previsao_medicao_bancadas || "—",
@@ -4034,6 +4042,7 @@ const confirmarFormularioFase = async (event, acaoValidacao = "confirmar") => {
         });
         return;
     }
+
 
     // 5. VALIDAÇÃO DA VENDA
     if (faseDestino === "validacao_venda") {
@@ -4288,7 +4297,6 @@ const excluirOrcamento = row => {
         const fasesComFormulario = [
             "em_analise",
             "envio_proposta",
-            "alinhamento",
             "fechamento",
             "validacao_venda"
         ];
@@ -10587,17 +10595,20 @@ const orcamentosPorStatus = colunasKanban.reduce(
                             </>
                         )}
 
-                        {modalFase.faseDestino === "alinhamento" && (
+                    
+                                               {modalFase.faseDestino === "fechamento" && (
                             <>
                                 <label>Condições de pagamento</label>
                                 <select value={formFase.condicao_pagamento} onChange={e => setFormFase(p => ({ ...p, condicao_pagamento: e.target.value }))}>
                                     {FORMAS_PAGAMENTO.map(fp => <option key={fp} value={fp}>{fp}</option>)}
                                 </select>
+
                                 <label>Parcelamento</label>
                                 <select value={formFase.parcelamento} onChange={e => setFormFase(p => ({ ...p, parcelamento: e.target.value }))}>
                                     <option value="Não">Não</option>
                                     <option value="Sim">Sim</option>
                                 </select>
+
                                 {formFase.parcelamento === "Sim" && (
                                     <>
                                         <label>Número de parcelas</label>
@@ -10606,27 +10617,31 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                         </select>
                                     </>
                                 )}
+
                                 <label>Detalhes</label>
-                                <textarea rows={4} value={formFase.detalhes_alinhamento} onChange={e => setFormFase(p => ({ ...p, detalhes_alinhamento: e.target.value }))} />
-                            </>
-                        )}
-                        {modalFase.faseDestino === "fechamento" && (
-                            <>
+                                <textarea rows={3} value={formFase.detalhes_alinhamento} onChange={e => setFormFase(p => ({ ...p, detalhes_alinhamento: e.target.value }))} />
+
                                 <label>Data prevista para entrega do projeto</label>
                                 <input type="date" value={formFase.data_entrega_projeto} onChange={e => setFormFase(p => ({ ...p, data_entrega_projeto: e.target.value }))} />
+
                                 <label>Previsão de medição - Piso/Forro</label>
                                 <input type="date" value={formFase.previsao_medicao_piso_forro} onChange={e => setFormFase(p => ({ ...p, previsao_medicao_piso_forro: e.target.value }))} />
+
                                 <label>Previsão de medição - Bancadas</label>
                                 <input type="date" value={formFase.previsao_medicao_bancadas} onChange={e => setFormFase(p => ({ ...p, previsao_medicao_bancadas: e.target.value }))} />
+
                                 <label>A reunião de onboarding deve acontecer?</label>
                                 <select value={formFase.reuniao_onboarding} onChange={e => setFormFase(p => ({ ...p, reuniao_onboarding: e.target.value }))}>
                                     <option value="Sim">Sim</option>
                                     <option value="Não">Não</option>
                                 </select>
+
                                 <label>Motivo ({formFase.reuniao_onboarding}) *</label>
                                 <textarea rows={3} value={formFase.motivo_onboarding} onChange={e => setFormFase(p => ({ ...p, motivo_onboarding: e.target.value }))} />
+
                                 <label>Quem deverá receber o cronograma e os relatórios</label>
                                 <input type="text" value={formFase.destinatario_cronograma} onChange={e => setFormFase(p => ({ ...p, destinatario_cronograma: e.target.value }))} />
+
                                 <label>Observação para produção</label>
                                 <textarea rows={4} value={formFase.observacao_producao} onChange={e => setFormFase(p => ({ ...p, observacao_producao: e.target.value }))} />
                             </>
@@ -15058,10 +15073,15 @@ ambientesCalculados.forEach(ambiente => {
 
                             const precosPorChave = new Map(precosIniciais.map(item => [item.chave, item.preco]));
 
-                            
-const valoresRtBasePorChave = new Map(
-    precosIniciais.map(item => [item.chave, item.valorComRt])
-);
+                            const valoresRtBasePorChave = new Map(
+                                precosIniciais.map(item => [item.chave, item.valorComRt])
+                            );
+
+                            const assinaturasPorChave = new Map(
+                                precosIniciais.map(item => [item.chave, item.assinatura])
+                            );
+
+
 
 setAmbientes(atual => atual.map(ambiente => ({
     ...ambiente,
