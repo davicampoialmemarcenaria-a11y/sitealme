@@ -2778,7 +2778,7 @@ if (possuiAlteracoes) {
 
                     </table>
 
-                    <section class="final-date">
+                                                          <section class="final-date">
 
                         <div class="final-label">
                             DATA FINAL PREVISTA DE ENTREGA DO PROJETO
@@ -2787,12 +2787,14 @@ if (possuiAlteracoes) {
                         <div class="final-value">
                             ${escaparHtml(
                                 formatarDataImpressao(
-                                    dataContrato
+                                    ultimaDataRegistrada
                                 )
                             )}
                         </div>
 
                     </section>
+
+
 
                     <footer class="footer">
 
@@ -2902,6 +2904,20 @@ if (possuiAlteracoes) {
         () => ordenarLinhasPorData(linhas),
         [linhas]
     );
+
+    const ultimaDataRegistrada = useMemo(() => {
+        const datasValidas = linhas
+            .map(linha => String(linha?.data_realizada || "").trim())
+            .filter(valor => /^\d{4}-\d{2}-\d{2}$/.test(valor));
+
+        if (datasValidas.length === 0) {
+            return "";
+        }
+
+        datasValidas.sort();
+        return datasValidas[datasValidas.length - 1];
+    }, [linhas]);
+
 
     /*
     =================================================
@@ -3704,7 +3720,7 @@ if (possuiAlteracoes) {
 
                 </section>
 
-                <section
+                                          <section
                     className="cronograma-final-date"
                 >
 
@@ -3714,15 +3730,17 @@ if (possuiAlteracoes) {
 
                     <strong>
                         {
-                            dataContrato
+                            ultimaDataRegistrada
                                 ? formatarData(
-                                    dataContrato
+                                    ultimaDataRegistrada
                                 )
                                 : "-"
                         }
                     </strong>
 
                 </section>
+
+
 
                 <footer
                     className="cronograma-document-footer"

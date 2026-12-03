@@ -238,6 +238,50 @@ const CHECKLIST_VALIDACAO_VENDA = [
     "Portas de passagem"
 ];
 
+const CAMPOS_PADRAO_POR_FASE = {
+    em_analise: {
+        "Você aprova a estrutura do orçamento?": "Sim",
+        "O que precisa ser revisado": ""
+    },
+    envio_proposta: {
+        "Você já enviou o PDF para o cliente?": "Não",
+        "Canal de envio": "",
+        "Enviado para": ""
+    },
+    alinhamento: {
+        "Condições de pagamento": "Transferência/Pix",
+        "Parcelamento": "Não",
+        "Detalhes": ""
+    },
+    fechamento: {
+        "Data prevista para entrega do projeto": "",
+        "Previsão de medição - Piso/Forro": "",
+        "Previsão de medição - Bancadas": "",
+        "Reunião de onboarding deve acontecer?": "Sim",
+        "Motivo Onboarding": "",
+        "Receberá cronograma e relatórios": "",
+        "Observação para produção": ""
+    },
+    validacao_venda: {
+        "Decisão da validação": "Validar",
+        "Checklist validado": "Nenhum"
+    }
+};
+
+const TRANSICOES_PERMITIDAS = {
+    estruturacao_proposta: ["em_analise", "perdidos"],
+    em_analise: ["envio_proposta", "revisao_proposta", "perdidos"],
+    revisao_proposta: ["em_analise", "perdidos"],
+    envio_proposta: ["alinhamento", "perdidos"],
+    alinhamento: ["fechamento", "perdidos"],
+    fechamento: ["validacao_venda", "perdidos"],
+    validacao_venda: ["ganhos", "revisao_proposta", "perdidos"],
+    ganhos: ["perdidos"],
+    perdidos: ["estruturacao_proposta"]
+};
+
+
+
 const estaVencido = (dataVencimento, status) => {
     const st = normalizeText(status).replace(/ /g, "_");
     if (!dataVencimento || st === "ganhos" || st === "perdidos") return false;
@@ -1376,6 +1420,145 @@ const salvarEdicaoHistoricoFase = async (registroId) => {
     setDadosEdicaoHistorico({});
     await carregarListaOrcamentos();
     mostrarAviso("Informações da fase atualizadas com sucesso.", "sucesso");
+};
+
+const salvarFormularioFasePeloCard = async (faseKey, registroExistenteId = null) => {
+    if (!cardDetalhes?.id) return;
+
+    const autor = await obterUsuarioLogadoInfo();
+    const faseTitulo = statusLabel(faseKey);
+
+    let proximaFase = null;
+    let tipoRegistro = "formulario_fase";
+    let destaqueVermelho = false;
+    let comentarioAutomatico = null;
+
+    // 1. EM ANÁLISE: Sim -> Envio da proposta | Não -> Revisão da proposta
+    if (faseKey === "em_analise") {
+        const aprova = dadosEdicaoHistorico["Você aprova a estrutura do orçamento?"];
+        if (aprova === "Sim") {
+            proximaFase = "envio_proposta";
+        } else if (aprova === "Não") {
+            const motivo = String(dadosEdicaoHistorico["O que precisa ser revisado"] || "").trim();
+            if (!motivo) {
+                mostrarAviso("Informe o que precisa ser revisado.");
+                return;
+            }
+            proximaFase = "revisao_proposta";
+            tipoRegistro = "revisao";
+            destaqueVermelho = true;
+            comentarioAutomatico = motivo;
+        }
+    }
+
+    // 2. ENVIO DA PROPOSTA: "Você já enviou o PDF para o cliente?" -> Sim = Alinhamento | Não = permanece
+    if (faseKey === "envio_proposta") {
+        const jaEnviou = dadosEdicaoHistorico["Você já enviou o PDF para o cliente?"];
+        if (jaEnviou === "Sim") {
+            proximaFase = "alinhamento";
+        }
+    }
+
+    // 3. VALIDAÇÃO DA VENDA: Validar -> Ganhos | Invalidar -> Revisão da proposta
+    if (faseKey === "validacao_venda") {
+        const decisao = dadosEdicaoHistorico["Decisão da validação"];
+        if (decisao === "Validar") {
+            proximaFase = "ganhos";
+        } else if (decisao === "Invalidar") {
+            proximaFase = "revisao_proposta";
+            tipoRegistro = "revisao";
+            destaqueVermelho = true;
+            comentarioAutomatico = "Venda invalidada na Validação da venda. Retornado para revisão.";
+        }
+    }
+
+    if (registroExistenteId) {
+        const { error } = await supabase
+            .from("orcamento_historico_fases")
+            .update({
+                dados_preenchidos: dadosEdicaoHistorico,
+                tipo: tipoRegistro,
+                destaque_vermelho: destaqueVermelho,
+                comentario: comentarioAutomatico,
+                autor_nome: `${autor.nome} (editado)`,
+                created_at: new Date().toISOString()
+            })
+            .eq("id", registroExistenteId);
+
+        if (error) {
+            mostrarAviso(error.message || "Erro ao salvar alterações da fase.");
+            return;
+        }
+    } else {
+        const { error } = await supabase
+            .from("orcamento_historico_fases")
+            .insert({
+                orcamento_id: cardDetalhes.id,
+                fase_origem: faseTitulo,
+                fase_destino: faseTitulo,
+                tipo: tipoRegistro,
+                destaque_vermelho: destaqueVermelho,
+                comentario: comentarioAutomatico,
+                dados_preenchidos: dadosEdicaoHistorico,
+                created_by: autor.id,
+                autor_nome: autor.nome
+            });
+
+        if (error) {
+            mostrarAviso(error.message || "Erro ao salvar formulário da fase.");
+            return;
+        }
+    }
+
+    const novaDataVencimento = obterDataVencimentoPadrao();
+    const updateOrcamento = {
+        data_vencimento: `${novaDataVencimento}T23:59:59`
+    };
+
+    if (proximaFase) {
+        updateOrcamento.status = proximaFase;
+    }
+
+    await supabase
+        .from("orcamentos")
+        .update(updateOrcamento)
+        .eq("id", cardDetalhes.id);
+
+    if (proximaFase) {
+        setCardDetalhes(prev => prev ? ({ ...prev, status: proximaFase, data_vencimento: novaDataVencimento }) : null);
+    }
+
+        if (proximaFase && proximaFase !== faseKey) {
+        await supabase.from("orcamento_historico_fases").insert({
+            orcamento_id: cardDetalhes.id,
+            fase_origem: faseTitulo,
+            fase_destino: statusLabel(proximaFase),
+            tipo: tipoRegistro,
+            destaque_vermelho: destaqueVermelho,
+            comentario: null,
+            dados_preenchidos: {},
+            created_by: autor.id,
+            autor_nome: autor.nome
+        });
+    }
+
+
+    const { data } = await supabase
+        .from("orcamento_historico_fases")
+        .select("*")
+        .eq("orcamento_id", cardDetalhes.id)
+        .order("created_at", { ascending: false });
+
+    setHistoricoCard(data || []);
+    setEditandoHistoricoId(null);
+    setDadosEdicaoHistorico({});
+    await carregarListaOrcamentos();
+
+    if (proximaFase) {
+        mostrarAviso(`Formulário salvo e card movido para "${statusLabel(proximaFase)}"!`, "sucesso");
+    } else {
+        mostrarAviso(`Formulário da fase "${faseTitulo}" salvo com sucesso.`, "sucesso");
+    }
 };
 
 
@@ -3143,9 +3326,23 @@ const validarTransicaoStatus = (statusAtual, novoStatus) => {
         return null;
     }
 
-    const existe = FASES_ORCAMENTO.some(f => f.status === novo);
-    if (!existe) {
-        return `Fase "${novoStatus}" inválida.`;
+    const permitidas = TRANSICOES_PERMITIDAS[atual] || [];
+    if (!permitidas.includes(novo)) {
+        const nomesPermitidos = permitidas.map(st => `"${statusLabel(st)}"`).join(" ou ");
+        return `De "${statusLabel(atual)}" só é permitido mover para ${nomesPermitidos || "nenhuma fase"}.`;
+    }
+
+    // Fases que exigem resposta do formulário antes de avançar (exceto ir para Perdidos)
+    if (novo !== "perdidos") {
+        if (atual === "em_analise") {
+            return 'Para avançar de "Em análise", responda o formulário na aba "Informações Preenchidas (Fases)" do card.';
+        }
+        if (atual === "envio_proposta") {
+            return 'Para avançar para "Alinhamento", confirme o envio do PDF na aba "Informações Preenchidas (Fases)" do card.';
+        }
+        if (atual === "validacao_venda") {
+            return 'Para mover de "Validação da venda", selecione "Validar" ou "Invalidar" na aba "Informações Preenchidas (Fases)" do card.';
+        }
     }
 
     return null;
@@ -3779,6 +3976,7 @@ const editarOrcamento = row => {
 // MOVER ORÇAMENTO ENTRE AS FASES DO KANBAN
 // =====================================================
 
+
 const moverOrcamentoKanban = async (idCard, novoStatus) => {
     if (!idCard || !novoStatus || orcamentoMovendoId) return;
 
@@ -3790,81 +3988,53 @@ const moverOrcamentoKanban = async (idCard, novoStatus) => {
 
     if (statusOrigem === statusDestino) return;
 
-    const fasesComFormulario = [
-        "em_analise",
-        "envio_proposta",
-        "fechamento",
-        "validacao_venda"
-    ];
+    const erroRegra = validarTransicaoStatus(statusOrigem, statusDestino);
+    if (erroRegra) {
+        mostrarAviso(erroRegra);
+        setOrcamentoArrastadoId(null);
+        setColunaEmDestaque(null);
 
-    if (fasesComFormulario.includes(statusDestino)) {
-        // Verifica no banco se esta fase já foi preenchida anteriormente para este card
-        const { data: historicoExistente, error: erroConsulta } = await supabase
-            .from("orcamento_historico_fases")
-            .select("id, dados_preenchidos")
-            .eq("orcamento_id", cardAtual.id)
-            .eq("fase_destino", statusLabel(statusDestino))
-            .order("created_at", { ascending: false });
-
-        const jaPreenchido = !erroConsulta && (historicoExistente || []).some(
-            reg => reg?.dados_preenchidos && Object.keys(reg.dados_preenchidos).length > 0
-        );
-
-        // Exceção: "Em análise" precisa perguntar novamente apenas se da última vez foi reprovada ("Não")
-                                           const ultimaAnaliseReprovada =
-                novoStatus === "em_analise" &&
-                historicoExistente?.[0]?.dados_preenchidos?.[
-                    "Você aprova a estrutura do orçamento?"
-                ] === "Não";
-
-
-
-
-        // Se já foi preenchido antes (e não é uma reanálise após reprovação), move direto mantendo os dados salvos
-        if (jaPreenchido && !ultimaAnaliseReprovada) {
-            await efetivarTransicaoFase({
-                orcamento: cardAtual,
-                faseOrigem: statusOrigem,
-                faseDestino: statusDestino,
-                dadosPreenchidos: {}
+        // Se o bloqueio for por falta de formulário da fase atual, já abre o card direto na aba e no formulário certo
+        if (
+            statusDestino !== "perdidos" &&
+            ["em_analise", "envio_proposta", "validacao_venda"].includes(statusOrigem)
+        ) {
+            setCardDetalhes({
+                ...cardAtual,
+                data_vencimento: cardAtual.data_vencimento
+                    ? String(cardAtual.data_vencimento).slice(0, 10)
+                    : ""
             });
-            return;
+            setAbaCardDetalhes("historico");
+            setCarregandoHistorico(true);
+
+            const { data } = await supabase
+                .from("orcamento_historico_fases")
+                .select("*")
+                .eq("orcamento_id", cardAtual.id)
+                .order("created_at", { ascending: false });
+
+            const listaHist = data || [];
+            setHistoricoCard(listaHist);
+            setCarregandoHistorico(false);
+
+            const faseTitulo = statusLabel(statusOrigem);
+            const registroSalvo = listaHist.find(
+                reg =>
+                    reg.fase_destino === faseTitulo &&
+                    reg.dados_preenchidos &&
+                    Object.keys(reg.dados_preenchidos).length > 0
+            );
+
+            setEditandoHistoricoId(statusOrigem);
+            setDadosEdicaoHistorico({
+                ...(CAMPOS_PADRAO_POR_FASE[statusOrigem] || {}),
+                ...(registroSalvo?.dados_preenchidos || {})
+            });
         }
-
-        // Caso ainda não tenha sido preenchido, abre o formulário da fase normalmente
-        setFormFase({
-            // Em análise
-            aprova_estrutura: "Sim",
-            motivo_revisao: "",
-            // Envio da proposta
-            canal_envio: "",
-            destinatario_envio: "",
-            // Alinhamento
-            condicao_pagamento: "Transferência/Pix",
-            parcelamento: "Não",
-            parcelas: "2x",
-            detalhes_alinhamento: "",
-            // Fechamento
-            data_entrega_projeto: "",
-            previsao_medicao_piso_forro: "",
-            previsao_medicao_bancadas: "",
-            reuniao_onboarding: "Sim",
-            motivo_onboarding: "",
-            destinatario_cronograma: "",
-            observacao_producao: "",
-            // Validação da venda
-            checklist: CHECKLIST_VALIDACAO_VENDA.reduce((acc, item) => ({ ...acc, [item]: false }), {})
-        });
-
-        setModalFase({
-            orcamento: cardAtual,
-            faseOrigem: statusOrigem,
-            faseDestino: statusDestino
-        });
         return;
     }
 
-    // Movimento direto (ex: Revisão da proposta, Perdidos, Estruturação, Ganhos)
     await efetivarTransicaoFase({
         orcamento: cardAtual,
         faseOrigem: statusOrigem,
@@ -4260,9 +4430,10 @@ const excluirOrcamento = row => {
     =================================================
     */
 
- 
+    const atualizarCampo = async (campo, valor) => {
 
- const atualizarCampo = async (campo, valor) => {
+        
+
 
     if (campo === "status") {
         const novoStatus = statusValue(valor);
@@ -4270,86 +4441,30 @@ const excluirOrcamento = row => {
 
         if (statusOrigem === novoStatus) return;
 
+        const erroRegra = validarTransicaoStatus(statusOrigem, novoStatus);
+        if (erroRegra) {
+            mostrarAviso(erroRegra);
+            return;
+        }
+
         let idAtual = String(orcamentoId || urlOrcamentoId || "").trim();
 
-        // Salva automaticamente os itens, valores e memorial antes de mudar de fase
         if (podeEditarPlanilha) {
             const idSalvo = await salvarOrcamento({ silencioso: true });
             if (!idSalvo) {
-                return; // Interrompe a mudança de fase se houver erro de validação no orçamento
+                return;
             }
             idAtual = String(idSalvo).trim();
         }
 
         if (!idAtual) return;
 
-        const cardEditor = {
-
-            id: idAtual,
-            nome: orcamento.nome,
-            status: statusOrigem
-        };
-
-        const indiceOrigem = FASES_ORCAMENTO.findIndex(f => f.status === statusOrigem);
-        const indiceDestino = FASES_ORCAMENTO.findIndex(f => f.status === novoStatus);
-        const estaVoltando = indiceOrigem > indiceDestino && novoStatus !== "perdidos";
-
-        const fasesComFormulario = [
-            "em_analise",
-            "envio_proposta",
-            "fechamento",
-            "validacao_venda"
-        ];
-
-        if (!estaVoltando && fasesComFormulario.includes(novoStatus)) {
-            const { data: historicoExistente, error: erroConsulta } = await supabase
-                .from("orcamento_historico_fases")
-                .select("id, dados_preenchidos")
-                .eq("orcamento_id", idAtual)
-                .eq("fase_destino", statusLabel(novoStatus))
-                .order("created_at", { ascending: false });
-
-            const jaPreenchido = !erroConsulta && (historicoExistente || []).some(
-                reg => reg?.dados_preenchidos && Object.keys(reg.dados_preenchidos).length > 0
-            );
-
-            const ultimaAnaliseReprovada =
-                novoStatus === "em_analise" &&
-                historicoExistente?.[0]?.dados_preenchidos?.[
-                    "Você aprova a estrutura do orçamento?"
-                ] === "Não";
-
-            if (!jaPreenchido || ultimaAnaliseReprovada) {
-                setFormFase({
-                    aprova_estrutura: "Sim",
-                    motivo_revisao: "",
-                    canal_envio: "",
-                    destinatario_envio: "",
-                    condicao_pagamento: "Transferência/Pix",
-                    parcelamento: "Não",
-                    parcelas: "2x",
-                    detalhes_alinhamento: "",
-                    data_entrega_projeto: "",
-                    previsao_medicao_piso_forro: "",
-                    previsao_medicao_bancadas: "",
-                    reuniao_onboarding: "Sim",
-                    motivo_onboarding: "",
-                    destinatario_cronograma: "",
-                    observacao_producao: "",
-                    checklist: CHECKLIST_VALIDACAO_VENDA.reduce((acc, item) => ({ ...acc, [item]: false }), {})
-                });
-
-                setModalFase({
-                    orcamento: cardEditor,
-                    faseOrigem: statusOrigem,
-                    faseDestino: novoStatus
-                });
-                return;
-            }
-        }
-
         await efetivarTransicaoFase({
-            orcamento: cardEditor,
+            orcamento: {
+                id: idAtual,
+                nome: orcamento.nome,
+                status: statusOrigem
+            },
             faseOrigem: statusOrigem,
             faseDestino: novoStatus,
             dadosPreenchidos: {}
@@ -4358,8 +4473,9 @@ const excluirOrcamento = row => {
     }
 
 
+
     // Os demais campos continuam funcionando como antes.
-    // Os demais campos continuam funcionando como antes.
+   
 setOrcamento(atual => {
 
     const novoOrcamento = {
@@ -11476,151 +11592,267 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                     </div>
                                 </form>
                             )}
-                                                                      {abaCardDetalhes === "historico" && (
+                            
+
+                                                        {abaCardDetalhes === "historico" && (
                                 <div className="orcamento-historico-lista">
                                     {carregandoHistorico ? (
                                         <p>Carregando...</p>
-                                    ) : historicoCard.filter(r => r.dados_preenchidos && Object.keys(r.dados_preenchidos).length > 0).length === 0 ? (
-                                        <p className="orcamento-historico-vazio">Nenhum formulário de fase preenchido até o momento.</p>
                                     ) : (
-                                        historicoCard
-                                            .filter(reg => reg.dados_preenchidos && Object.keys(reg.dados_preenchidos).length > 0)
-                                            .map(reg => {
-                                                const estaEditando = editandoHistoricoId === reg.id;
+                                        Object.entries(CAMPOS_PADRAO_POR_FASE)
+                                            .map(([faseKey, camposPadrao]) => {
+                                                const faseTitulo = statusLabel(faseKey);
+                                                const registroSalvo = historicoCard.find(
+                                                    reg =>
+                                                        reg.fase_destino === faseTitulo &&
+                                                        reg.dados_preenchidos &&
+                                                        Object.keys(reg.dados_preenchidos).length > 0
+                                                );
+                                                                                                const ultimaAtualizacao = registroSalvo?.created_at
+                                                    ? new Date(registroSalvo.created_at).getTime()
+                                                    : 0;
 
-                                                return (
-                                                    <div key={reg.id} className="orcamento-historico-item">
-                                                        <div className="orcamento-historico-topo">
-                                                            <strong>Fase: {reg.fase_destino}</strong>
-                                                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                                return {
+                                                    faseKey,
+                                                    camposPadrao,
+                                                    faseTitulo,
+                                                    registroSalvo,
+                                                    ultimaAtualizacao
+                                                };
+                                            })
+                                            .sort((a, b) => {
+                                                if (a.ultimaAtualizacao === b.ultimaAtualizacao) return 0;
+                                                if (a.ultimaAtualizacao === 0) return 1;
+                                                if (b.ultimaAtualizacao === 0) return -1;
+                                                return b.ultimaAtualizacao - a.ultimaAtualizacao;
+                                            })
+                                            .map(({ faseKey, camposPadrao, faseTitulo, registroSalvo }) => {
+                                                const estaEditando = editandoHistoricoId === faseKey;
+                                                const dadosAtuais = registroSalvo?.dados_preenchidos || {};
+
+
+                                          
+
+                                            return (
+                                                <div key={faseKey} className="orcamento-historico-item">
+                                                    <div className="orcamento-historico-topo">
+                                                        <strong>Fase: {faseTitulo}</strong>
+                                                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                                            {registroSalvo ? (
                                                                 <span>
-                                                                    Por <strong>{reg.autor_nome || "Sistema"}</strong> em{" "}
-                                                                    {new Date(reg.created_at).toLocaleString("pt-BR")}
+                                                                    Por <strong>{registroSalvo.autor_nome || "Sistema"}</strong> em{" "}
+                                                                    {new Date(registroSalvo.created_at).toLocaleString("pt-BR")}
                                                                 </span>
-                                                                {!estaEditando && (
-                                                                    <button
-                                                                        type="button"
-                                                                        className="orcamento-lista-editar"
-                                                                        onClick={() => {
-                                                                            setEditandoHistoricoId(reg.id);
-                                                                            setDadosEdicaoHistorico({ ...reg.dados_preenchidos });
-                                                                        }}
-                                                                    >
-                                                                        <FiEdit2 /> Editar
-                                                                    </button>
-                                                                )}
-                                                            </div>
+                                                            ) : (
+                                                                <span style={{ color: "#9ca3af", fontSize: "12px" }}>Não preenchido</span>
+                                                            )}
+                                                            {!estaEditando && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="orcamento-lista-editar"
+                                                                    onClick={() => {
+                                                                        setEditandoHistoricoId(faseKey);
+                                                                        setDadosEdicaoHistorico({
+                                                                            ...camposPadrao,
+                                                                            ...dadosAtuais
+                                                                        });
+                                                                    }}
+                                                                >
+                                                                    <FiEdit2 /> {registroSalvo ? "Editar" : "Preencher"}
+                                                                </button>
+                                                            )}
                                                         </div>
+                                                    </div>
+                                                    {estaEditando ? (
+                                                        <div className="orcamento-fase-form">
+                                                           {Object.keys({ ...camposPadrao, ...dadosEdicaoHistorico }).map(chave => {
 
-                                                        {estaEditando ? (
-                                                            <div className="orcamento-fase-form">
-                                                                {Object.entries(dadosEdicaoHistorico).map(([chave]) => {
-                                                                    const valorAtual = String(dadosEdicaoHistorico[chave] ?? "");
-                                                                    const atualizarCampoEdicao = novoValor =>
-                                                                        setDadosEdicaoHistorico(prev => ({ ...prev, [chave]: novoValor }));
+                                                                const valorAtual = String(dadosEdicaoHistorico[chave] ?? "");
+                                                                const atualizarCampoEdicao = novoValor =>
+                                                                    setDadosEdicaoHistorico(prev => ({ ...prev, [chave]: novoValor }));
 
-                                                                    if (chave === "Você aprova a estrutura do orçamento?" || chave === "Reunião de onboarding deve acontecer?") {
-                                                                        return (
-                                                                            <div key={chave}>
-                                                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
-                                                                                <select value={valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)}>
-                                                                                    <option value="Sim">Sim</option>
-                                                                                    <option value="Não">Não</option>
-                                                                                </select>
-                                                                            </div>
-                                                                        );
-                                                                    }
+                                                             if (
+    chave === "Você aprova a estrutura do orçamento?" ||
+    chave === "Reunião de onboarding deve acontecer?" ||
+    chave === "Você já enviou o PDF para o cliente?"
+) {
+    return (
+        <div key={chave}>
+            <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+            <select value={valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)}>
+                <option value="Sim">Sim</option>
+                <option value="Não">Não</option>
+            </select>
+        </div>
+    );
+}
 
-                                                                    if (chave === "Condições de pagamento") {
-                                                                        return (
-                                                                            <div key={chave}>
-                                                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
-                                                                                <select value={valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)}>
-                                                                                    {FORMAS_PAGAMENTO.map(fp => <option key={fp} value={fp}>{fp}</option>)}
-                                                                                </select>
-                                                                            </div>
-                                                                        );
-                                                                    }
-                                                                    if (chave === "Parcelamento") {
-                                                                        const opcoesParcelamento = ["Não", ...Array.from({ length: 11 }, (_, i) => `Sim (${i + 2}x)`)];
-                                                                        return (
-                                                                            <div key={chave}>
-                                                                                <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
-                                                                                <select value={valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)}>
-                                                                                    {opcoesParcelamento.map(op => <option key={op} value={op}>{op}</option>)}
-                                                                                </select>
-                                                                            </div>
-                                                                        );
-                                                                    }
+if (chave === "Decisão da validação") {
+    return (
+        <div key={chave}>
+            <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+            <select value={valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)}>
+                <option value="Validar">Validar</option>
+                <option value="Invalidar">Invalidar</option>
+            </select>
+        </div>
+    );
+}
 
-                                                                    if (chave === "Checklist validado" || chave === "Itens conferidos") {
-                                                                        const selecionados = valorAtual && valorAtual !== "Nenhum" ? valorAtual.split(",").map(s => s.trim()) : [];
-                                                                        return (
-                                                                            <div key={chave}>
-                                                                                <label style={{ display: "block", marginBottom: "6px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
-                                                                                <div className="orcamento-checklist-validacao">
-                                                                                    {CHECKLIST_VALIDACAO_VENDA.map(itemCheck => (
-                                                                                        <label key={itemCheck}>
-                                                                                            <input
-                                                                                                type="checkbox"
-                                                                                                checked={selecionados.includes(itemCheck)}
-                                                                                                onChange={e => {
-                                                                                                    const novaLista = e.target.checked
-                                                                                                        ? [...selecionados, itemCheck]
-                                                                                                        : selecionados.filter(i => i !== itemCheck);
-                                                                                                    atualizarCampoEdicao(novaLista.length ? novaLista.join(", ") : "Nenhum");
-                                                                                                }}
-                                                                                            />
-                                                                                            <span>{itemCheck}</span>
-                                                                                        </label>
-                                                                                    ))}
-                                                                                </div>
-                                                                            </div>
-                                                                        );
-                                                                    }
 
-                                                                    const ehData = chave.toLowerCase().includes("data") || chave.toLowerCase().includes("previsão");
-                                                                    const ehTextoLongo = valorAtual.length > 60 || /revisado|observa|detalhes|motivo/i.test(chave);
-
+                                                                if (chave === "Condições de pagamento") {
                                                                     return (
                                                                         <div key={chave}>
                                                                             <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
-                                                                            {ehTextoLongo ? (
-                                                                                <textarea rows={3} value={valorAtual === "—" ? "" : valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)} />
-                                                                            ) : (
-                                                                                <input type={ehData ? "date" : "text"} value={valorAtual === "—" ? "" : valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)} />
-                                                                            )}
+                                                                            <select value={valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)}>
+                                                                                {FORMAS_PAGAMENTO.map(fp => <option key={fp} value={fp}>{fp}</option>)}
+                                                                            </select>
                                                                         </div>
                                                                     );
-                                                                })}
-                                                                <div className="orcamento-modal-acoes" style={{ marginTop: "10px" }}>
-                                                                    <button type="button" className="orcamento-modal-cancelar" onClick={() => { setEditandoHistoricoId(null); setDadosEdicaoHistorico({}); }}>
-                                                                        Cancelar
-                                                                    </button>
-                                                                    <button type="button" className="orcamento-modal-confirmar" onClick={() => salvarEdicaoHistoricoFase(reg.id)}>
-                                                                        Salvar
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-                                                        ) : (
-                                                            <div className="orcamento-historico-campos">
-                                                                {Object.entries(reg.dados_preenchidos).map(([chave, valor]) => {
-                                                                    const strVal = String(valor ?? "");
-                                                                    const valorFormatado = /^\d{4}-\d{2}-\d{2}$/.test(strVal) ? strVal.split("-").reverse().join("/") : strVal;
+                                                                }
+
+                                                                if (chave === "Parcelamento") {
+                                                                    const opcoesParcelamento = ["Não", ...Array.from({ length: 11 }, (_, i) => `Sim (${i + 2}x)`)];
                                                                     return (
-                                                                        <div key={chave} className="orcamento-historico-linha">
-                                                                            <strong>{chave}:</strong> <span>{valorFormatado}</span>
+                                                                        <div key={chave}>
+                                                                            <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+                                                                            <select value={valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)}>
+                                                                                {opcoesParcelamento.map(op => <option key={op} value={op}>{op}</option>)}
+                                                                            </select>
                                                                         </div>
                                                                     );
-                                                                })}
+                                                                }
+
+                                                                if (chave === "Checklist validado" || chave === "Itens conferidos") {
+                                                                    const selecionados = valorAtual && valorAtual !== "Nenhum" ? valorAtual.split(",").map(s => s.trim()) : [];
+                                                                    return (
+                                                                        <div key={chave}>
+                                                                            <label style={{ display: "block", marginBottom: "6px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+                                                                            <div className="orcamento-checklist-validacao">
+                                                                                {CHECKLIST_VALIDACAO_VENDA.map(itemCheck => (
+                                                                                    <label key={itemCheck}>
+                                                                                        <input
+                                                                                            type="checkbox"
+                                                                                            checked={selecionados.includes(itemCheck)}
+                                                                                            onChange={e => {
+                                                                                                const novaLista = e.target.checked
+                                                                                                    ? [...selecionados, itemCheck]
+                                                                                                    : selecionados.filter(i => i !== itemCheck);
+                                                                                                atualizarCampoEdicao(novaLista.length ? novaLista.join(", ") : "Nenhum");
+                                                                                            }}
+                                                                                        />
+                                                                                        <span>{itemCheck}</span>
+                                                                                    </label>
+                                                                                ))}
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                }
+                                                                const ehData = chave.toLowerCase().includes("data") || chave.toLowerCase().includes("previsão");
+                                                                const ehTextoLongo = valorAtual.length > 60 || /revisado|observa|detalhes|motivo/i.test(chave);
+
+                                                                return (
+                                                                    <div key={chave}>
+                                                                        <label style={{ display: "block", marginBottom: "4px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+                                                                        {ehTextoLongo ? (
+                                                                            <textarea rows={3} value={valorAtual === "—" ? "" : valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)} />
+                                                                        ) : (
+                                                                            <input type={ehData ? "date" : "text"} value={valorAtual === "—" ? "" : valorAtual} onChange={e => atualizarCampoEdicao(e.target.value)} />
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                            <div className="orcamento-modal-acoes" style={{ marginTop: "10px" }}>
+                                                                <button type="button" className="orcamento-modal-cancelar" onClick={() => { setEditandoHistoricoId(null); setDadosEdicaoHistorico({}); }}>
+                                                                    Cancelar
+                                                                </button>
+                                                                <button type="button" className="orcamento-modal-confirmar" onClick={() => salvarFormularioFasePeloCard(faseKey, registroSalvo?.id || null)}>
+                                                                    Salvar
+                                                                </button>
                                                             </div>
-                                                        )}
-                                                    </div>
-                                                );
-                                            })
+                                                        </div>
+                                                    ) : registroSalvo ? (
+                                                        <div className="orcamento-historico-campos">
+                                                            {Object.entries(dadosAtuais).map(([chave, valor]) => {
+                                                                const strVal = String(valor ?? "");
+                                                                const valorFormatado = /^\d{4}-\d{2}-\d{2}$/.test(strVal) ? strVal.split("-").reverse().join("/") : (strVal || "—");
+                                                                return (
+                                                                    <div key={chave} className="orcamento-historico-linha">
+                                                                        <strong>{chave}:</strong> <span>{valorFormatado}</span>
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                                                                     ) : null}
+                                                </div>
+                                            );
+                                        })
+                                    )}
+
+                                    {/* LINHA DO TEMPO COMPLETA DE MOVIMENTAÇÕES */}
+                                    {!carregandoHistorico && historicoCard.filter(h => h.tipo !== "comentario").length > 0 && (
+                                        <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid #e5e7eb" }}>
+                                            <strong style={{ display: "block", marginBottom: "12px", fontSize: "13px", color: "#4b2108" }}>
+                                                Histórico de movimentações (mais recentes primeiro)
+                                            </strong>
+
+                                            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                                {historicoCard
+                                                    .filter(h => h.tipo !== "comentario")
+                                                    .map(mov => {
+                                                        const dataFormatada = mov.created_at
+                                                            ? new Date(mov.created_at).toLocaleString("pt-BR", {
+                                                                  day: "2-digit",
+                                                                  month: "2-digit",
+                                                                  year: "numeric",
+                                                                  hour: "2-digit",
+                                                                  minute: "2-digit"
+                                                              }).replace(",", " -")
+                                                            : "—";
+
+                                                        const tituloMov =
+                                                            mov.tipo === "formulario_fase"
+                                                                ? `Preencheu formulário da fase "${mov.fase_destino}"`
+                                                                : mov.fase_origem && mov.fase_origem !== mov.fase_destino
+                                                                    ? `Movido de "${mov.fase_origem}" para "${mov.fase_destino}"`
+                                                                    : `Entrou na fase "${mov.fase_destino}"`;
+
+                                                        return (
+                                                            <div
+                                                                key={mov.id}
+                                                                style={{
+                                                                    padding: "10px 12px",
+                                                                    borderRadius: "8px",
+                                                                    background: mov.destaque_vermelho ? "#fef2f2" : "#faf7f2",
+                                                                    border: `1px solid ${mov.destaque_vermelho ? "#fecaca" : "#e7ded6"}`,
+                                                                    fontSize: "12px",
+                                                                    display: "flex",
+                                                                    justifyContent: "space-between",
+                                                                    alignItems: "center",
+                                                                    gap: "10px",
+                                                                    flexWrap: "wrap"
+                                                                }}
+                                                            >
+                                                                <div>
+                                                                    <strong style={{ color: mov.destaque_vermelho ? "#b91c1c" : "#2f2118" }}>
+                                                                        {tituloMov}
+                                                                    </strong>
+                                                                    <span style={{ display: "block", color: "#766a61", marginTop: "2px" }}>
+                                                                        Por {mov.autor_nome || "Sistema"}
+                                                                    </span>
+                                                                </div>
+                                                                <span style={{ fontWeight: 700, color: "#765c4a", whiteSpace: "nowrap" }}>
+                                                                    {dataFormatada}
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                            </div>
+                                        </div>
                                     )}
                                 </div>
                             )}
+
 
 
                                                           {abaCardDetalhes === "comentarios" && (
