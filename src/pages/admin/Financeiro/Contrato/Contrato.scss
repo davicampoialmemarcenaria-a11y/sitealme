@@ -211,3 +211,157 @@
   .contrato-paper-body { padding-top: 18px; }
   .contrato-paper-body .contrato-paper-copy { font-size: 10px; line-height: 1.5; }
 }
+
+/* =====================================================
+   ABAS DE NAVEGAÇÃO (EM ANDAMENTO / CONCLUÍDOS)
+   ===================================================== */
+
+.contrato-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid rgba(125, 108, 92, 0.22);
+  padding-bottom: 0.75rem;
+}
+
+.contrato-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.05rem;
+  border-radius: 10px;
+  border: 1px solid rgba(125, 108, 92, 0.28);
+  background: #fffdf9;
+  color: #5c4636;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: rgba(125, 108, 92, 0.14);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  &:hover {
+    background: #f8f2e8;
+    border-color: #4a220c;
+  }
+
+  &.is-active {
+    background: #4a220c;
+    border-color: #4a220c;
+    color: #ffffff;
+
+    span {
+      background: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+    }
+  }
+}
+
+/* =====================================================
+   BOTÃO DE REABRIR / REMOVER ANEXO
+   ===================================================== */
+
+.contrato-button--warning {
+  background: #fff7ed;
+  color: #9a3412;
+  border: 1px solid #fdba74;
+
+  &:hover:not(:disabled) {
+    background: #ffedd5;
+    border-color: #fb923c;
+  }
+}
+
+/* =====================================================
+   MODAL DE ANEXAR PDF ASSINADO
+   ===================================================== */
+
+.contrato-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(28, 17, 10, 0.58);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1000;
+}
+
+.contrato-modal-card {
+  width: 100%;
+  max-width: 480px;
+  margin: 0;
+  box-shadow: 0 20px 45px rgba(28, 17, 10, 0.28);
+  animation: contratoModalFade 0.16s ease-out;
+}
+
+.contrato-upload-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin: 1.15rem 0 1.35rem;
+  padding: 1rem;
+  border-radius: 12px;
+  border: 1.5px dashed rgba(74, 34, 12, 0.35);
+  background: #fcf9f4;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+
+  &:hover {
+    border-color: #4a220c;
+    background: #f8f2e8;
+  }
+
+  .contrato-upload-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #4a220c;
+
+    b {
+      color: #b91c1c;
+    }
+  }
+
+  input[type="file"] {
+    font-size: 0.84rem;
+    color: #35251b;
+  }
+
+  .contrato-upload-file {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: #166534;
+    font-weight: 600;
+    font-size: 0.8rem;
+  }
+
+  .contrato-upload-hint {
+    color: #7d6c5c;
+    font-size: 0.78rem;
+  }
+}
+
+@keyframes contratoModalFade {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

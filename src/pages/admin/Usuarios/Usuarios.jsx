@@ -45,6 +45,26 @@ const FORM_INICIAL = {
 
 /*
 =====================================================
+EXTRAIR ERRO DA EDGE FUNCTION
+=====================================================
+*/
+
+async function extrairErroFunction(error) {
+    if (error?.context && typeof error.context.json === "function") {
+        try {
+            const body = await error.context.json();
+            if (body?.error) {
+                return body.error;
+            }
+        } catch {
+            // Ignora falha de leitura e segue para mensagem padrão
+        }
+    }
+    return error?.message || "Erro inesperado na requisição.";
+}
+
+/*
+=====================================================
 COMPONENTE
 =====================================================
 */
@@ -152,8 +172,9 @@ export default function Usuarios() {
 
 
             if (error) {
-                throw error;
-            }
+    const mensagemReal = await extrairErroFunction(error);
+    throw new Error(mensagemReal);
+}
 
 
             if (data?.error) {
@@ -584,9 +605,11 @@ export default function Usuarios() {
                         );
 
 
-                if (error) {
-                    throw error;
-                }
+               if (error) {
+    const mensagemReal = await extrairErroFunction(error);
+    throw new Error(mensagemReal);
+}
+
 
 
                 if (data?.error) {
@@ -640,8 +663,9 @@ export default function Usuarios() {
 
 
                 if (error) {
-                    throw error;
-                }
+    const mensagemReal = await extrairErroFunction(error);
+    throw new Error(mensagemReal);
+}
 
 
                 if (data?.error) {
@@ -811,8 +835,9 @@ export default function Usuarios() {
 
 
             if (error) {
-                throw error;
-            }
+    const mensagemReal = await extrairErroFunction(error);
+    throw new Error(mensagemReal);
+}
 
 
             if (data?.error) {
@@ -877,7 +902,7 @@ export default function Usuarios() {
     =================================================
     */
 
-    async function excluirUsuario() {
+      async function excluirUsuario() {
 
         if (
             !usuarioSelecionado?.id
@@ -916,8 +941,9 @@ export default function Usuarios() {
 
 
             if (error) {
-                throw error;
-            }
+    const mensagemReal = await extrairErroFunction(error);
+    throw new Error(mensagemReal);
+}
 
 
             if (data?.error) {

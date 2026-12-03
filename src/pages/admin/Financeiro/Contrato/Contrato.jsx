@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FiArrowLeft, FiBookOpen, FiCheck, FiChevronRight, FiDownload, FiFileText, FiPlus, FiRefreshCw, FiSave, FiSearch, FiTrash2, FiX } from "react-icons/fi";
+import { FiArrowLeft, FiBookOpen, FiCheck, FiCheckCircle, FiChevronRight, FiDownload, FiExternalLink, FiFileText, FiPlus, FiRefreshCw, FiRotateCcw, FiSave, FiSearch, FiTrash2, FiUpload, FiX } from "react-icons/fi";
+
+
 import { jsPDF } from "jspdf";
+
+
 import { supabase } from "../../../../services/supabase";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { CONTRATO_TEMPLATE } from "./contratoTemplate";
@@ -29,7 +33,22 @@ const itemTitle = item => {
   const medidas = [["A", medidaEmMm(item, "altura")], ["L", medidaEmMm(item, "largura")], ["P", medidaEmMm(item, "profundidade")]].filter(([, valor]) => valor).map(([eixo, valor]) => `${eixo}${valor}`).join("x");
   return [item.nome_item || item.base_item_nome || item.nome || "Item", mdf ? `MDF ${mdf}` : "", medidas].filter(Boolean).join(" | ");
 };
-const valorItem = item => item.preco_final ?? item.valor_final ?? item.valor_total ?? item.calculadoValorComRtArredondado ?? item.valor_memorial_descritivo ?? item.valor_unitario ?? 0;
+const valorItem = item => {
+  const precoFinalTodos = Number(item.over_final_preco_final_travado);
+  if (Number.isFinite(precoFinalTodos) && precoFinalTodos > 0) {
+    return precoFinalTodos;
+  }
+  return (
+    item.preco_final ??
+    item.valor_final ??
+    item.valor_total ??
+    item.calculadoValorComRtArredondado ??
+    item.valor_memorial_descritivo ??
+    item.valor_unitario ??
+    0
+  );
+};
+
 
 function escreverGrupo(numero) {
   const unidades = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove"];
@@ -90,11 +109,16 @@ const PDF_CORES = { marrom: [74, 34, 12], tinta: [53, 37, 27], muted: [125, 108,
 const PDF_MARGEM = 13;
 const textoPdf = valor =>
   String(valor ?? "—")
+    .normalize("NFC") // Junta acentos separados (evita Ol£vo / ç quebrado)
     .replace(/[–—−]/g, "-")
-    .replace(/[\u00A0\u200B-\u200D\uFEFF]/g, " ")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/[\u00A0\u2000-\u200F\u2028-\u202F\u205F\u3000\uFEFF]/g, " ") // Remove qualquer espaço invisível/rígido
+    .replace(/\//g, " / ") // Evita palavras gigantes coladas por barra que esticam a linha
     .replace(/\t+/g, " ")
     .replace(/[ ]{2,}/g, " ")
     .trim();
+
 
 
 function obterParagrafosContrato(texto) {
@@ -129,24 +153,41 @@ async function criarPdfContrato({ draft, cotacao, memorial }) {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
-  const contentW = pageW - PDF_MARGEM * 2;
+  const margin = 15;
+  const contentW = pageW - margin * 2;
   const footerLimit = pageH - 18;
-  const paragraphGap = Math.max(0, Math.min(24, Number(draft.termos?.espacamento_paragrafos ?? 10))) * 0.35;
+  const paragraphGap = Math.max(2, Math.min(24, Number(draft.termos?.espacamento_paragrafos ?? 10))) * 0.35;
   let y = 0;
 
   const desenharCabecalho = () => {
     doc.setTextColor(...PDF_CORES.marrom);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(16);
-    doc.text("ALME MARCENARIA", PDF_MARGEM, 16);
-    doc.setFontSize(8);
+    doc.setFontSize(18);
+    doc.text("ALME", margin, 17);
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(6.5);
     doc.setTextColor(...PDF_CORES.muted);
-    doc.text("CONTRATO DE PRESTAÇÃO DE SERVIÇOS", PDF_MARGEM, 21);
+    doc.text("COMÉRCIO E SERVIÇOS EM MARCENARIA", margin, 21.5);
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(6.5);
+    doc.setTextColor(...PDF_CORES.muted);
+    doc.text("DOCUMENTO", pageW - margin, 12.5, { align: "right" });
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11.5);
+    doc.setTextColor(...PDF_CORES.marrom);
+    doc.text("CONTRATO DE PRESTAÇÃO DE SERVIÇOS", pageW - margin, 17.5, { align: "right" });
+
     doc.setFont("helvetica", "normal");
-    doc.text(`Versão ${draft.numero || 1}  ·  ${draft.fase || "Em análise"}`, pageW - PDF_MARGEM, 18, { align: "right" });
+    doc.setFontSize(7.5);
+    doc.setTextColor(...PDF_CORES.muted);
+    doc.text(`Versão ${draft.numero || 1}  ·  ${draft.fase || "Em análise"}`, pageW - margin, 21.8, { align: "right" });
+
     doc.setDrawColor(...PDF_CORES.linha);
-    doc.setLineWidth(0.45);
-    doc.line(PDF_MARGEM, 25, pageW - PDF_MARGEM, 25);
+    doc.setLineWidth(0.4);
+    doc.line(margin, 25, pageW - margin, 25);
     y = 31;
   };
 
@@ -159,46 +200,57 @@ async function criarPdfContrato({ draft, cotacao, memorial }) {
     if (y + altura > footerLimit) adicionarPagina();
   };
 
-  const textoEmBloco = (texto, { bold = false, size = 9, gap = paragraphGap, color = PDF_CORES.tinta, align = "left" } = {}) => {
+  const textoEmBloco = (
+    texto,
+    { bold = false, size = 9, gap = paragraphGap, color = PDF_CORES.tinta, align = "left", topSpace = 0 } = {}
+  ) => {
+    if (topSpace > 0) y += topSpace;
+
+    const textoLimpo = textoPdf(texto).replace(/\r?\n+/g, " ");
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(size);
     doc.setCharSpace(0);
 
-    const textoLimpo = textoPdf(texto).replace(/\r?\n+/g, " ");
-    const lines = doc.splitTextToSize(textoLimpo, contentW);
-    const lineH = size * 0.44;
+    // Usa contentW - 2 para dar folga segura na margem direita e nunca estourar
+    const lines = doc.splitTextToSize(textoLimpo, contentW - 2);
+    const lineH = size * 0.47;
 
     lines.forEach(line => {
       garantirEspaco(lineH + 1);
 
-      // Reaplica cor, fonte e espaçamento APÓS garantirEspaco (caso tenha quebrado de página)
       doc.setFont("helvetica", bold ? "bold" : "normal");
       doc.setFontSize(size);
       doc.setTextColor(color[0], color[1], color[2]);
       doc.setCharSpace(0);
 
-      const textX = align === "center" ? pageW / 2 : align === "right" ? pageW - PDF_MARGEM : PDF_MARGEM;
-      doc.text(String(line), textX, y, { align });
+      const linhaSegura = String(line).trim();
+      const textX = align === "center" ? pageW / 2 : align === "right" ? pageW - margin : margin;
+
+      doc.text(linhaSegura, textX, y, {
+        align,
+        charSpace: 0,
+        maxWidth: contentW
+      });
+
       y += lineH;
     });
 
     y += gap;
   };
 
-
   const desenharTituloSecao = (titulo, subtitulo = "") => {
     garantirEspaco(subtitulo ? 16 : 12);
     doc.setFillColor(...PDF_CORES.creme);
-    doc.roundedRect(PDF_MARGEM, y, contentW, subtitulo ? 14 : 10, 2, 2, "F");
+    doc.roundedRect(margin, y, contentW, subtitulo ? 14 : 10, 2, 2, "F");
     doc.setTextColor(...PDF_CORES.marrom);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
-    doc.text(titulo, PDF_MARGEM + 4, y + 6.5);
+    doc.text(titulo, margin + 4, y + 6.5);
     if (subtitulo) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(7.5);
       doc.setTextColor(...PDF_CORES.muted);
-      doc.text(subtitulo, PDF_MARGEM + 4, y + 11.2);
+      doc.text(subtitulo, margin + 4, y + 11.2);
     }
     y += subtitulo ? 18 : 14;
   };
@@ -206,7 +258,7 @@ async function criarPdfContrato({ draft, cotacao, memorial }) {
   const desenharTabela = async ({ colunas, larguras, linhas, ambiente, memorialMode = false }) => {
     const alturaCabecalho = 8;
     const desenharCabecalhoTabela = () => {
-      let x = PDF_MARGEM;
+      let x = margin;
       colunas.forEach((coluna, i) => {
         doc.setFillColor(...PDF_CORES.marrom);
         doc.setDrawColor(...PDF_CORES.marrom);
@@ -223,11 +275,11 @@ async function criarPdfContrato({ draft, cotacao, memorial }) {
       garantirEspaco(13);
       doc.setFillColor(247, 239, 225);
       doc.setDrawColor(...PDF_CORES.linha);
-      doc.roundedRect(PDF_MARGEM, y, contentW, 8, 1.5, 1.5, "FD");
+      doc.roundedRect(margin, y, contentW, 8, 1.5, 1.5, "FD");
       doc.setTextColor(...PDF_CORES.marrom);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8.5);
-      doc.text(ambiente, PDF_MARGEM + 3, y + 5.3);
+      doc.text(ambiente, margin + 3, y + 5.3);
       y += 8;
     }
     desenharCabecalhoTabela();
@@ -237,12 +289,12 @@ async function criarPdfContrato({ draft, cotacao, memorial }) {
       const imageH = imageRows ? imageRows * 19 + 2 : 0;
       const cellLines = row.valores.map((valor, i) => doc.splitTextToSize(textoPdf(valor || "—"), larguras[i] - 4));
       const maxLines = Math.max(1, ...cellLines.map(lines => lines.length));
-      const rowH = Math.max(maxLines * 3.5 + 5, imageH + 5, 11);
+      const rowH = Math.max(maxLines * 3.6 + 5, imageH + 5, 11);
       if (y + rowH > footerLimit) {
         adicionarPagina();
         desenharCabecalhoTabela();
       }
-      let x = PDF_MARGEM;
+      let x = margin;
       cellLines.forEach((lines, i) => {
         doc.setFillColor(rowIndex % 2 ? 252 : 255, rowIndex % 2 ? 249 : 255, rowIndex % 2 ? 245 : 255);
         doc.setDrawColor(...PDF_CORES.linha);
@@ -265,7 +317,7 @@ async function criarPdfContrato({ draft, cotacao, memorial }) {
               const imageY = y + 3 + line * 19;
               const type = foto.startsWith("data:image/png") ? "PNG" : foto.startsWith("data:image/webp") ? "WEBP" : "JPEG";
               doc.addImage(foto, type, imageX, imageY, w, h, undefined, "FAST");
-            } catch { /* Ignora foto em formato incompatível e mantém o restante do PDF. */ }
+            } catch { /* Ignora foto em formato incompatível */ }
           });
         }
         x += larguras[i];
@@ -274,60 +326,105 @@ async function criarPdfContrato({ draft, cotacao, memorial }) {
     }
     y += 5;
   };
-
   desenharCabecalho();
+
   const cliente = draft.cliente || {};
-  const dadosCliente = [
-    ["CLIENTE", cliente.nome || "—"], ["CPF", cliente.cpf || "—"], ["TELEFONE", cliente.telefone || "—"],
-    ["ENDEREÇO", [cliente.endereco, cliente.bairro, cliente.cidade, cliente.uf, cliente.cep].filter(Boolean).join(" · ") || "—"]
-  ];
-  const cardH = 24;
-  garantirEspaco(cardH + 3);
+  const enderecoCompleto = [cliente.endereco, cliente.bairro, cliente.cidade, cliente.uf, cliente.cep].filter(Boolean).join(" · ") || "—";
+  const enderecoLines = doc.splitTextToSize(enderecoCompleto, contentW - 8);
+  const cardH = 26 + Math.max(0, enderecoLines.length - 1) * 3.8;
+
+  garantirEspaco(cardH + 4);
   doc.setDrawColor(...PDF_CORES.linha);
-  doc.setFillColor(255, 253, 250);
-  doc.roundedRect(PDF_MARGEM, y, contentW, cardH, 2, 2, "FD");
-  dadosCliente.forEach(([label, value], index) => {
-    const x = PDF_MARGEM + 4 + (index % 3) * (contentW / 3);
-    const yy = y + 5 + Math.floor(index / 3) * 8;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(6.5); doc.setTextColor(...PDF_CORES.muted); doc.text(label, x, yy);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...PDF_CORES.tinta); doc.text(doc.splitTextToSize(value, contentW / 3 - 7), x, yy + 3.5);
-  });
-  y += cardH + 6;
+  doc.setFillColor(253, 250, 246);
+  doc.roundedRect(margin, y, contentW, cardH, 2, 2, "FD");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  doc.setTextColor(...PDF_CORES.muted);
+  doc.text("DADOS DO CONTRATANTE", margin + 4, y + 5.5);
+
+  const col1X = margin + 4;
+  const col2X = margin + contentW * 0.50;
+  const col3X = margin + contentW * 0.76;
+  const row1Y = y + 11;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(6.5);
+  doc.setTextColor(...PDF_CORES.muted);
+  doc.text("Nome", col1X, row1Y);
+  doc.text("CPF", col2X, row1Y);
+  doc.text("Telefone", col3X, row1Y);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(...PDF_CORES.tinta);
+  doc.text(doc.splitTextToSize(cliente.nome || "—", contentW * 0.46)[0] || "—", col1X, row1Y + 3.8);
+  doc.text(cliente.cpf || "—", col2X, row1Y + 3.8);
+  doc.text(cliente.telefone || "—", col3X, row1Y + 3.8);
+
+  const row2Y = y + 19.5;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(6.5);
+  doc.setTextColor(...PDF_CORES.muted);
+  doc.text("Endereço", col1X, row2Y);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(...PDF_CORES.tinta);
+  doc.text(enderecoLines, col1X, row2Y + 3.8);
+
+  y += cardH + 7;
 
   obterParagrafosContrato(montarTextoContrato(draft.texto_contrato, cliente, draft.termos || {}, cotacao)).forEach((paragrafo, index) => {
     const limpo = textoPdf(paragrafo);
     const isTitle = index === 0 && /^INSTRUMENTO PARTICULAR/i.test(limpo);
     const isHeading =
-      limpo.length <= 110 &&
-      (/^(?:-\s*)?\d+\s*-\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9\s,./()ºª-]+$/.test(limpo) ||
+      limpo.length <= 120 &&
+      (/^[-–—]\s*(?:\d+\s*[–—-]\s*)?[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9][A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9\s,./()ºª-]*$/.test(limpo) ||
         /^CL[ÁA]USULA\s+/i.test(limpo));
 
     textoEmBloco(limpo, {
       bold: isTitle || isHeading,
-      size: isTitle ? 11 : isHeading ? 8.8 : 8.4,
-      gap: isTitle ? 4.5 : isHeading ? 2.5 : paragraphGap,
+      size: isTitle ? 11 : isHeading ? 8.8 : 8.5,
+      topSpace: isHeading ? 1.5 : 0,
+      gap: isTitle ? 5 : isHeading ? 2.2 : paragraphGap,
       color: isTitle || isHeading ? PDF_CORES.marrom : PDF_CORES.tinta,
       align: isTitle ? "center" : "left"
     });
   });
 
-
   if (draft.autorizacao_texto) {
     const authLines = doc.splitTextToSize(draft.autorizacao_texto.replace(/\*\*/g, ""), contentW - 8);
-    const authH = authLines.length * 3.6 + 12;
+    const authH = authLines.length * 3.8 + 12;
     garantirEspaco(authH + 4);
-    doc.setFillColor(...PDF_CORES.creme); doc.setDrawColor(...PDF_CORES.linha); doc.roundedRect(PDF_MARGEM, y, contentW, authH, 2, 2, "FD");
-    doc.setFont("helvetica", "bold"); doc.setFontSize(7); doc.setTextColor(...PDF_CORES.marrom); doc.text("AUTORIZAÇÃO DE PAGAMENTO", PDF_MARGEM + 4, y + 5);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...PDF_CORES.tinta); doc.text(authLines, PDF_MARGEM + 4, y + 10, { lineHeightFactor: 1.2 });
+    doc.setFillColor(...PDF_CORES.creme);
+    doc.setDrawColor(...PDF_CORES.linha);
+    doc.roundedRect(margin, y, contentW, authH, 2, 2, "FD");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7);
+    doc.setTextColor(...PDF_CORES.marrom);
+    doc.text("AUTORIZAÇÃO DE PAGAMENTO", margin + 4, y + 5.5);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...PDF_CORES.tinta);
+    doc.text(authLines, margin + 4, y + 10.5, { lineHeightFactor: 1.25 });
     y += authH + 6;
   }
-
   const ambientesOrcamento = cotacao.ambientes || [];
   adicionarPagina();
   desenharTituloSecao("ANEXO I · ORÇAMENTO APROVADO", `${cotacao.orcamento?.nome || "Orçamento"} · Código ${cotacao.orcamento?.codigo || "—"} · Versão ${cotacao.versao?.versao || "—"}`);
-  const budgetWidths = [12, 55, 75, 42];
+ const budgetWidths = new Array(12, 54, 74, 40);
+
+
   for (const ambiente of ambientesOrcamento) {
-    const rows = (ambiente.itens || []).map(item => ({ valores: [item.quantidade ?? 1, item.nome_item || item.base_item_nome || "Item", [item.altura_cm || item.largura_cm || item.profundidade_cm ? `A${item.altura_cm || 0} × L${item.largura_cm || 0} × P${item.profundidade_cm || 0} mm` : "—", item.mdf_nome || item.cor_mdf || ""].filter(Boolean).join("\n"), dinheiro(valorItem(item))] }));
+    const rows = (ambiente.itens || []).map(item => ({
+      valores: [
+        item.quantidade ?? 1,
+        item.nome_item || item.base_item_nome || "Item",
+        [item.altura_cm || item.largura_cm || item.profundidade_cm ? `A${item.altura_cm || 0} × L${item.largura_cm || 0} × P${item.profundidade_cm || 0} mm` : "—", item.mdf_nome || item.cor_mdf || ""].filter(Boolean).join("\n"),
+        dinheiro(valorItem(item))
+      ]
+    }));
     await desenharTabela({ colunas: ["QTD.", "DESCRIÇÃO DO ITEM", "MEDIDAS / MDF", "VALOR"], larguras: budgetWidths, linhas: rows, ambiente: ambiente.nome || "Ambiente" });
   }
   const totalQuote = cotacao.versao?.valor_final_desejado ?? cotacao.versao?.preco_final_total ?? cotacao.versao?.valor_memorial_total;
@@ -335,7 +432,7 @@ async function criarPdfContrato({ draft, cotacao, memorial }) {
 
   adicionarPagina();
   desenharTituloSecao("ANEXO II · MEMORIAL DESCRITIVO APROVADO", `${memorial.memorial?.nome_orcamento || "Memorial"} · Versão ${memorial.versao?.numero || "—"} · ${memorial.versao?.status || "—"}`);
-  const memorialWidths = [12, 55, 78, 39];
+  const memorialWidths = new Array(12, 54, 76, 38);
   for (const ambiente of memorial.versao?.itens || []) {
     const rows = await Promise.all((ambiente.itens || []).map(async item => {
       const fotos = [...(item.fotos_comercial || []), ...(item.fotos_coordenador || [])];
@@ -350,16 +447,19 @@ async function criarPdfContrato({ draft, cotacao, memorial }) {
     doc.setPage(pagina);
     doc.setDrawColor(...PDF_CORES.linha);
     doc.setLineWidth(0.35);
-    doc.line(PDF_MARGEM, pageH - 13, pageW - PDF_MARGEM, pageH - 13);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(7); doc.setTextColor(...PDF_CORES.muted);
-    doc.text("ALME MARCENARIA", PDF_MARGEM, pageH - 8);
+    doc.line(margin, pageH - 13, pageW - margin, pageH - 13);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7);
+    doc.setTextColor(...PDF_CORES.muted);
+    doc.text("ALME MARCENARIA", margin, pageH - 8);
     doc.setFont("helvetica", "normal");
     doc.text(`Código do projeto: ${codigoProjeto}`, pageW / 2, pageH - 8, { align: "center" });
-    doc.text(`Página ${pagina} de ${totalPaginas}`, pageW - PDF_MARGEM, pageH - 8, { align: "right" });
+    doc.text(`Página ${pagina} de ${totalPaginas}`, pageW - margin, pageH - 8, { align: "right" });
   }
   const codigoArquivo = codigoProjeto === "—" ? cotacao.orcamento?.codigo || "ALME" : codigoProjeto;
   doc.save(`Contrato-${codigoArquivo.replace(/[^a-zA-Z0-9-_]/g, "_")}.pdf`);
 }
+
 
 function montarTextoContrato(template, cliente, termos = {}, snapshot = null) {
   const total = Number(termos.valor_contrato ?? totalOrcamento(snapshot));
@@ -443,15 +543,21 @@ export default function Contrato() {
   const [saving, setSaving] = useState(false);
   const [pdfExportando, setPdfExportando] = useState(false);
   const [error, setError] = useState("");
+    const [abaLista, setAbaLista] = useState("ativos");
+  const [modalConcluir, setModalConcluir] = useState(false);
+  const [arquivoAssinado, setArquivoAssinado] = useState(null);
+  const [concluindo, setConcluindo] = useState(false);
+
   const [success, setSuccess] = useState("");
 
-  const carregar = useCallback(async () => {
+   const carregar = useCallback(async () => {
     setLoading(true); setError("");
     const [quoteResult, memorialResult, contractResult] = await Promise.all([
             supabase.from("orcamentos").select("*").eq("status", "ganhos").order("updated_at", { ascending: false }),
       supabase.from("memoriais").select("id,orcamento_id,nome_orcamento,codigo_orcamento,cliente,assistente,vendedor,memorial_versoes(id,numero,status,itens,updated_at,created_at)").order("updated_at", { ascending: false }),
-      supabase.from("contratos").select("id,orcamento_id,memorial_id,created_at,updated_at,contrato_versoes(id,numero,fase,created_at,updated_at)").order("updated_at", { ascending: false })
+      supabase.from("contratos").select("id,orcamento_id,memorial_id,created_at,updated_at,contrato_versoes(id,numero,fase,pdf_assinado_path,pdf_assinado_nome,created_at,updated_at)").order("updated_at", { ascending: false })
     ]);
+
     let quoteVersions = [];
     let quoteVersionsError = null;
     if (!quoteResult.error && (quoteResult.data || []).length) {
@@ -491,16 +597,28 @@ export default function Contrato() {
   }, [orcamentos, memoriaisAprovados, contratosMap, search, sellerFilter, assistantFilter]);
   const vendedores = useMemo(() => [...new Set(memoriaisAprovados.map(row => row.vendedor).filter(Boolean))].sort((a,b) => a.localeCompare(b, "pt-BR")), [memoriaisAprovados]);
   const assistentes = useMemo(() => [...new Set(memoriaisAprovados.map(row => row.assistente).filter(Boolean))].sort((a,b) => a.localeCompare(b, "pt-BR")), [memoriaisAprovados]);
-  const contratosFiltrados = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase("pt-BR");
-    return contratos.filter(contract => {
-      const latest = maisRecente(contract.contrato_versoes, "numero");
-      const quote = orcamentos.find(row => String(row.id) === String(contract.orcamento_id));
-      const memorial = memoriais.find(row => String(row.id) === String(contract.memorial_id));
-      const searchable = [quote?.nome, quote?.codigo, quote?.cliente, memorial?.nome_orcamento, memorial?.cliente].join(" ").toLocaleLowerCase("pt-BR");
-      return (!query || searchable.includes(query)) && (!phaseFilter || latest?.fase === phaseFilter);
-    });
-  }, [contratos, orcamentos, memoriais, search, phaseFilter]);
+ const contratosAtivos = useMemo(
+  () => contratos.filter(contract => maisRecente(contract.contrato_versoes, "numero")?.fase !== "Concluído"),
+  [contratos]
+);
+
+const contratosConcluidos = useMemo(
+  () => contratos.filter(contract => maisRecente(contract.contrato_versoes, "numero")?.fase === "Concluído"),
+  [contratos]
+);
+
+const contratosFiltrados = useMemo(() => {
+  const query = search.trim().toLocaleLowerCase("pt-BR");
+  const listaBase = abaLista === "concluidos" ? contratosConcluidos : contratosAtivos;
+  return listaBase.filter(contract => {
+    const latest = maisRecente(contract.contrato_versoes, "numero");
+    const quote = orcamentos.find(row => String(row.id) === String(contract.orcamento_id));
+    const memorial = memoriais.find(row => String(row.id) === String(contract.memorial_id));
+    const searchable = [quote?.nome, quote?.codigo, quote?.cliente, memorial?.nome_orcamento, memorial?.cliente].join(" ").toLocaleLowerCase("pt-BR");
+    return (!query || searchable.includes(query)) && (!phaseFilter || latest?.fase === phaseFilter);
+  });
+}, [abaLista, contratosAtivos, contratosConcluidos, orcamentos, memoriais, search, phaseFilter]);
+
 
   const lerSnapshotAtual = async (orcamentoId, memorialId) => {
     const { data: quote, error: quoteError } = await supabase.from("orcamentos").select("*").eq("id", orcamentoId).single();
@@ -647,6 +765,117 @@ export default function Contrato() {
     setSaving(false);
   };
 
+    const concluirComAnexo = async event => {
+    event.preventDefault();
+    if (!selected || !version?.id) return;
+    if (!arquivoAssinado && !version.pdf_assinado_path) {
+      setError("Selecione o arquivo PDF do contrato assinado antes de concluir.");
+      return;
+    }
+
+    setConcluindo(true);
+    setError("");
+    try {
+      let pdfPath = version.pdf_assinado_path || null;
+      let pdfNome = version.pdf_assinado_nome || null;
+
+      if (arquivoAssinado) {
+        const extensao = arquivoAssinado.name.split(".").pop() || "pdf";
+        const caminhoStorage = `${selected.id}/v${version.numero}_${Date.now()}.${extensao}`;
+        const { error: uploadError } = await supabase.storage
+          .from("contratos-assinados")
+          .upload(caminhoStorage, arquivoAssinado, { upsert: true });
+
+        if (uploadError) throw uploadError;
+        pdfPath = caminhoStorage;
+        pdfNome = arquivoAssinado.name;
+      }
+
+      const { data: updatedVersion, error: updateError } = await supabase
+        .from("contrato_versoes")
+        .update({
+          fase: "Concluído",
+          pdf_assinado_path: pdfPath,
+          pdf_assinado_nome: pdfNome
+        })
+        .eq("id", version.id)
+        .select("*")
+        .single();
+
+      if (updateError) throw updateError;
+
+      setModalConcluir(false);
+      setArquivoAssinado(null);
+      setVersion(updatedVersion);
+      setDraft(prev => ({ ...prev, fase: "Concluído", pdf_assinado_path: pdfPath, pdf_assinado_nome: pdfNome }));
+      setVersions(prev => prev.map(v => (v.id === updatedVersion.id ? updatedVersion : v)));
+      await carregar();
+      setSuccess("Contrato marcado como concluído e PDF assinado anexado!");
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setConcluindo(false);
+    }
+  };
+
+  const abrirPdfAssinado = async path => {
+    if (!path) return;
+    setError("");
+    try {
+      const { data, error: signError } = await supabase.storage
+        .from("contratos-assinados")
+        .createSignedUrl(path, 3600);
+      if (signError) throw signError;
+      if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setError(errText(err));
+    }
+  };
+
+    const reabrirContrato = async () => {
+    if (!selected || !version?.id) return;
+    if (!window.confirm("Deseja reabrir este contrato para 'Em análise' e remover o PDF assinado anexado?")) return;
+
+    setConcluindo(true);
+    setError("");
+    try {
+      if (version.pdf_assinado_path) {
+        await supabase.storage
+          .from("contratos-assinados")
+          .remove([version.pdf_assinado_path]);
+      }
+
+      const { data: updatedVersion, error: updateError } = await supabase
+        .from("contrato_versoes")
+        .update({
+          fase: "Em análise",
+          pdf_assinado_path: null,
+          pdf_assinado_nome: null
+        })
+        .eq("id", version.id)
+        .select("*")
+        .single();
+
+      if (updateError) throw updateError;
+
+      setVersion(updatedVersion);
+      setDraft(prev => ({
+        ...prev,
+        fase: "Em análise",
+        pdf_assinado_path: null,
+        pdf_assinado_nome: null
+      }));
+      setVersions(prev => prev.map(v => (v.id === updatedVersion.id ? updatedVersion : v)));
+      await carregar();
+      setSuccess("Contrato reaberto e anexo removido com sucesso.");
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setConcluindo(false);
+    }
+  };
+
+
   const voltarLista = () => { setView("list"); setSelected(null); setVersion(null); setDraft(null); setEditing(false); };
 
   const salvarForm = view === "form" ? salvarNovoContrato : salvarEdicao;
@@ -683,8 +912,27 @@ export default function Contrato() {
     {error && <div className="contrato-alert contrato-alert--error" role="alert">{error}</div>}
     {success && <div className="contrato-alert contrato-alert--success" role="status"><FiCheck />{success}<button type="button" onClick={() => setSuccess("")} aria-label="Fechar aviso"><FiX /></button></div>}
 
-    {view === "list" && <>
+       {view === "list" && <>
+
+      <div className="contrato-tabs">
+        <button
+          type="button"
+          className={`contrato-tab ${abaLista === "ativos" ? "is-active" : ""}`}
+          onClick={() => { setAbaLista("ativos"); setPhaseFilter(""); }}
+        >
+          Em andamento <span>{contratosAtivos.length}</span>
+        </button>
+        <button
+          type="button"
+          className={`contrato-tab ${abaLista === "concluidos" ? "is-active" : ""}`}
+          onClick={() => { setAbaLista("concluidos"); setPhaseFilter(""); }}
+        >
+          <FiCheckCircle /> Concluídos <span>{contratosConcluidos.length}</span>
+        </button>
+      </div>
+
       <section className="contrato-panel">
+
         <div className="contrato-toolbar"><div><h2>Contratos cadastrados</h2><p>{contratosFiltrados.length} contrato(s)</p></div>
           <label className="contrato-search"><FiSearch /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Pesquisar contrato, orçamento ou cliente" /></label>
           <label className="contrato-filter"><span>Fase</span><select value={phaseFilter} onChange={e => setPhaseFilter(e.target.value)}><option value="">Todas</option>{FASES.map(phase => <option key={phase}>{phase}</option>)}</select></label>
@@ -697,6 +945,17 @@ export default function Contrato() {
             return <article className="contrato-list-row" key={contract.id}>
               <div><span className="contrato-code">{quote?.codigo || memorial?.codigo_orcamento || "ORÇAMENTO"}</span><h3>{quote?.nome || memorial?.nome_orcamento || "Contrato"}</h3><p>{latest?.cliente?.nome || quote?.cliente || memorial?.cliente || "Cliente não informado"}</p></div>
               <div className="contrato-row-meta"><span>v{latest?.numero || "—"}</span><span className={`contrato-phase contrato-phase--${String(latest?.fase || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replaceAll(" ","-")}`}>{latest?.fase || "Sem fase"}</span></div>
+              {latest?.pdf_assinado_path && (
+  <button
+    type="button"
+    className="contrato-button contrato-button--light"
+    onClick={() => abrirPdfAssinado(latest.pdf_assinado_path)}
+    title={latest.pdf_assinado_nome || "Abrir PDF assinado"}
+  >
+    <FiExternalLink /> PDF Assinado
+  </button>
+)}
+
               <button type="button" className="contrato-button contrato-button--primary" onClick={() => abrirContrato(contract)}>Abrir contrato <FiChevronRight /></button>
             </article>;
           })}</div>}
@@ -755,6 +1014,41 @@ export default function Contrato() {
         <div className="contrato-action-group"><button className="contrato-button contrato-button--light" type="button" onClick={exportarPdf} disabled={pdfExportando} title="Gerar PDF sem cabeçalhos do navegador"><FiDownload /> {pdfExportando ? "Gerando PDF…" : "Exportar PDF"}</button><label className="contrato-version-select"><span>Versão</span><select value={draft.id ? (version?.id || "draft") : "draft"} onChange={e => abrirContrato(selected, e.target.value)}>{versions.map(row => <option key={row.id} value={row.id}>v{row.numero} · {row.fase}</option>)}{!draft.id && <option value="draft">v{draft.numero} · Nova versão</option>}</select></label>
           {!editing && <><button className="contrato-button contrato-button--light" type="button" onClick={criarNovaVersao} disabled={saving}><FiPlus /> Nova versão</button><button className="contrato-button contrato-button--light" type="button" onClick={() => setEditing(true)}><FiFileText /> Editar versão</button><button className="contrato-button contrato-button--danger" type="button" onClick={excluirContrato} disabled={saving}><FiTrash2 /></button></>}
         </div>
+                {draft.fase !== "Concluído" && (
+          <button
+            type="button"
+            className="contrato-button contrato-button--primary"
+            onClick={() => { setArquivoAssinado(null); setError(""); setModalConcluir(true); }}
+            disabled={saving || concluindo}
+          >
+            <FiCheckCircle /> Concluir contrato
+          </button>
+        )}
+
+        {draft.pdf_assinado_path && (
+          <button
+            type="button"
+            className="contrato-button contrato-button--light"
+            onClick={() => abrirPdfAssinado(draft.pdf_assinado_path)}
+            title={draft.pdf_assinado_nome || "Abrir PDF assinado"}
+          >
+            <FiExternalLink /> Ver PDF assinado
+          </button>
+        )}
+
+        {(draft.fase === "Concluído" || draft.pdf_assinado_path) && !editing && (
+          <button
+            type="button"
+            className="contrato-button contrato-button--warning"
+            onClick={reabrirContrato}
+            disabled={saving || concluindo}
+            title="Voltar contrato para Em andamento e apagar o PDF anexado"
+          >
+            <FiRotateCcw /> {concluindo ? "Reabrindo…" : "Reabrir e remover anexo"}
+          </button>
+        )}
+
+
       </div>
       {editing && <form className="contrato-panel contrato-edit-panel" onSubmit={salvarForm}>
         <div className="contrato-form-heading"><span className="contrato-eyebrow">EDIÇÃO {draft.id ? `DA VERSÃO V${draft.numero}` : `DA NOVA VERSÃO V${draft.numero}`}</span><h2>Dados e fase do contrato</h2></div>
@@ -799,6 +1093,46 @@ export default function Contrato() {
         </section>
       </article>
       <footer className="contrato-paper-footer contrato-print-footer"><span>ALME MARCENARIA</span><span>Código do projeto: {draft.termos?.codigo_projeto?.trim() || "—"}</span><span>Contrato · {cotacaoAtual.orcamento?.codigo || ""} · {draft.fase}</span></footer>
+      
+     
+ {modalConcluir && (
+   <div className="contrato-modal-overlay" onClick={() => !concluindo && setModalConcluir(false)}>
+     <form className="contrato-panel contrato-modal-card" onSubmit={concluirComAnexo} onClick={e => e.stopPropagation()}>
+       <div className="contrato-form-heading">
+         <span className="contrato-eyebrow">FINALIZAR CONTRATO</span>
+         <h2>Anexar contrato assinado</h2>
+         <p>Para marcar este contrato como concluído e movê-lo para a aba de Concluídos, anexe o PDF assinado pelo cliente.</p>
+       </div>
+
+       <label className="contrato-upload-box">
+         <span className="contrato-upload-label">Arquivo PDF assinado <b>*</b></span>
+         <input
+           type="file"
+           accept="application/pdf,.pdf"
+           onChange={e => setArquivoAssinado(e.target.files?.[0] || null)}
+           required={!draft.pdf_assinado_path}
+         />
+         {arquivoAssinado ? (
+           <small className="contrato-upload-file">
+             <FiUpload /> {arquivoAssinado.name}
+           </small>
+         ) : (
+           <small className="contrato-upload-hint">Selecione um arquivo .PDF do computador</small>
+         )}
+       </label>
+
+       <div className="contrato-form-actions">
+         <button type="button" className="contrato-button contrato-button--light" onClick={() => setModalConcluir(false)} disabled={concluindo}>
+           Cancelar
+         </button>
+         <button type="submit" className="contrato-button contrato-button--primary" disabled={concluindo}>
+           {concluindo ? "Enviando PDF…" : <><FiCheckCircle /> Confirmar e concluir</>}
+         </button>
+       </div>
+     </form>
+   </div>
+
+      )}
     </>}
   </main>;
 }
