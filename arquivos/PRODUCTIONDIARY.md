@@ -8,11 +8,26 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 
 ## 2. Datas e Pendências
 
-**04/12/2026** (Sexta-feira) - 
+**07/12/2026** (Segunda-feira) - 
 
-- Trocar o nome do card de "Orçamentos" para "Funil de Vendas" e trocar o nome do card de "Obras" para "Esteira de Produção";
+- Ajustar a função de excluir orçamentos que possuam registros em outras áreas (como memorial descritivo);
 
-- Padronizar o layout das telas de administrador
+- Completar o cadastro de cidade e bairro, podendo utilizar como cadastro e uso de linhas cadastradas;
+
+- Ocultar fases que o card ainda não passou no funil de vendas, e adicionar um gatilho que faça o card andar para a fase seguinte em todas as fases, permitindo sempre jogar para perdidos ou voltar uma fase. (Ocultando as informações na aba de informações preenchidas, mas conseguindo ver das fases que ja foram passadas). Esses gatilhos sendo perguntas de "Sim" ou "Não";
+
+- Botão de validação não está aparecendo no formulario da aba de informações preenchidas.
+
+
+
+
+**04/12/2026** (Sexta-feira) - Todas as tarefas foram encerradas até 14h14m passível a correções
+
+- [x] ~~Trocar o nome do card de "Orçamentos" para "Funil de Vendas" e trocar o nome do card de "Obras" para "Esteira de Produção";~~
+
+- [x] ~~Padronizar o layout das telas de administrador~~;
+
+- [x] ~~Criar aba de concluidos para os cronogramas~~.
 
 
 **03/12/2026** (Quinta-feira) - Tarefa encerrada as 16h38m
@@ -25,7 +40,7 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 
 - [x] ~~Remover os campos de "assistente comercial responsável" completamente;~~
 
-- [x] ~~Adicionar campos de cidade e bairro na parte da planilha;~~
+- [x] ~~Adicionar campos de cidade e bairro na parte da planilha;~~  
 
 - [x] ~~Incluir filtro de orçamentos vencidos;~~
 

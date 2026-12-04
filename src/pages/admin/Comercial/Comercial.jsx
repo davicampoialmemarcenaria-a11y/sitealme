@@ -220,7 +220,7 @@ export default function Comercial() {
                         </span>
 
                         <h2>
-                            Orçamento
+                            Funil de Vendas
                         </h2>
 
                         <p>

@@ -11,6 +11,8 @@ import {
     FiTrash2,
     FiRefreshCw,
     FiCalendar,
+    FiCheckCircle,
+    FiRotateCcw,
     FiX
 } from "react-icons/fi";
 
@@ -56,6 +58,9 @@ export default function Cronogramas() {
 
     const [confirmacao, setConfirmacao] = useState(null);
 
+        const [aba, setAba] = useState("ativos"); // "ativos" | "concluidos"
+
+
 
     /*
     =====================================================
@@ -100,11 +105,24 @@ export default function Cronogramas() {
             }
 
 
-            setCronogramas(
-                Array.isArray(data?.cronogramas)
-                    ? data.cronogramas
-                    : []
+                        const listaBruta = Array.isArray(data?.cronogramas) ? data.cronogramas : [];
+            const { data: statusRows } = await supabase
+                .from("cronogramas")
+                .select("id, concluido");
+
+            const mapaConcluido = new Map(
+                (statusRows || []).map(row => [Number(row.id), Boolean(row.concluido)])
             );
+
+            setCronogramas(
+                listaBruta.map(item => ({
+                    ...item,
+                    concluido: mapaConcluido.has(Number(item.id))
+                        ? mapaConcluido.get(Number(item.id))
+                        : Boolean(item.concluido)
+                }))
+            );
+
 
 
             setObrasDisponiveis(
@@ -172,27 +190,17 @@ export default function Cronogramas() {
     =====================================================
     */
 
+    const cronogramasAtivos = cronogramas.filter(c => !c.concluido);
+    const cronogramasConcluidos = cronogramas.filter(c => Boolean(c.concluido));
+
     const cronogramasFiltrados =
-        cronogramas.filter(cronograma => {
-
-            const termo =
-                busca.trim().toLowerCase();
-
-
-            if (!termo) {
-                return true;
-            }
-
-
-            const nomeObra =
-                String(
-                    cronograma?.obra?.nome || ""
-                ).toLowerCase();
-
-
-            return nomeObra.includes(termo);
-
-        });
+        (aba === "concluidos" ? cronogramasConcluidos : cronogramasAtivos)
+            .filter(cronograma => {
+                const termo = busca.trim().toLowerCase();
+                if (!termo) return true;
+                const nomeObra = String(cronograma?.obra?.nome || "").toLowerCase();
+                return nomeObra.includes(termo);
+            });
 
 
     /*
@@ -583,6 +591,42 @@ export default function Cronogramas() {
 
     }
 
+        /*
+    =====================================================
+    CONCLUIR / DESCONCLUIR CRONOGRAMA
+    =====================================================
+    */
+
+    async function alternarConcluido(cronograma) {
+        if (!cronograma?.id || salvando) return;
+
+        const novoStatus = !cronograma.concluido;
+        setSalvando(true);
+        setErro("");
+
+        try {
+            const { error: updateError } = await supabase
+                .from("cronogramas")
+                .update({ concluido: novoStatus })
+                .eq("id", cronograma.id);
+
+            if (updateError) throw updateError;
+
+            setCronogramas(prev =>
+                prev.map(item =>
+                    item.id === cronograma.id
+                        ? { ...item, concluido: novoStatus }
+                        : item
+                )
+            );
+        } catch (err) {
+            console.error("Erro ao alterar status do cronograma:", err);
+            setErro(err?.message || "Não foi possível atualizar o status do cronograma.");
+        } finally {
+            setSalvando(false);
+        }
+    }
+
 
     /*
     =====================================================
@@ -671,6 +715,22 @@ export default function Cronogramas() {
                 )
             }
 
+            <div style={{ display: "flex", gap: "8px", marginBottom: "16px" }}>
+                <button
+                    type="button"
+                    className={aba === "ativos" ? "cronogramas-btn-add" : "cronogramas-btn-refresh"}
+                    onClick={() => setAba("ativos")}
+                >
+                    Ativos ({cronogramasAtivos.length})
+                </button>
+                <button
+                    type="button"
+                    className={aba === "concluidos" ? "cronogramas-btn-add" : "cronogramas-btn-refresh"}
+                    onClick={() => setAba("concluidos")}
+                >
+                    <FiCheckCircle /> Concluídos ({cronogramasConcluidos.length})
+                </button>
+            </div>
 
             {/* =================================================
                 TOOLBAR
@@ -887,6 +947,24 @@ export default function Cronogramas() {
 
                                                     </div>
 
+                                                    <button
+                                                        type="button"
+                                                        className="cronogramas-btn-refresh"
+                                                        style={{ padding: "6px 10px", fontSize: "12px" }}
+                                                        disabled={salvando}
+                                                        title={cronograma.concluido ? "Voltar para Ativos" : "Marcar como concluído"}
+                                                        onClick={() => alternarConcluido(cronograma)}
+                                                    >
+                                                        {cronograma.concluido ? (
+                                                            <>
+                                                                <FiRotateCcw /> Desconcluir
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <FiCheckCircle /> Concluir
+                                                            </>
+                                                        )}
+                                                    </button>
 
                                                     <button
                                                         type="button"

@@ -64,6 +64,10 @@ import News
 import Projetos
     from "../pages/admin/Projetos/Projetos";
 
+    import Marketing
+    from "../pages/admin/MKT/MKT";
+
+
 import Estoque
     from "../pages/admin/Estoque/Estoque";
 
@@ -757,6 +761,25 @@ export default function Router() {
                             </ProtectedRoute>
                         }
                     />
+
+                 {/* =================================================
+                     MARKETING
+                     URL: /admin/marketing
+                 ================================================= */}
+
+                                  <Route
+                     path="MKT"
+                     element={
+                         <ProtectedRoute
+                             allowedRoles={[
+                                 "Administrativo Geral",
+                                 "financeiro"
+                             ]}
+                         >
+                             <Marketing />
+                         </ProtectedRoute>
+                     }
+                 />
 
 
                     {/* =================================================

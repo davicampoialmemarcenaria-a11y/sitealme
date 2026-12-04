@@ -35,11 +35,11 @@ export default function AdminLayout() {
 
     const [menuAberto, setMenuAberto] = useState(false);
 
-    const [marketingAberto, setMarketingAberto] = useState(false);
+  
 
-    const [financeiroAberto, setFinanceiroAberto] = useState(false);
+    
 
-    const [admAberto, setAdmAberto] = useState(false);
+
 
     const [nomeUsuario, setNomeUsuario] = useState("");
 
@@ -127,87 +127,7 @@ export default function AdminLayout() {
     }, [user]);
 
 
-    /*
-    =====================================================
-    ABRIR AUTOMATICAMENTE OS SUBMENUS
-    QUANDO ESTIVER EM UMA DAS PÁGINAS
-    =====================================================
-    */
-
-    useEffect(() => {
-
-
-        /*
-        ================================================
-        MARKETING
-        ================================================
-        */
-
-        if (
-
-            location.pathname.startsWith(
-                "/admin/news"
-            )
-
-            ||
-
-            location.pathname.startsWith(
-                "/admin/projetos"
-            )
-
-        ) {
-
-            setMarketingAberto(true);
-
-        }
-
-
-        /*
-        ================================================
-        FINANCEIRO
-        ================================================
-        */
-
-        if (
-
-            location.pathname.startsWith(
-                "/admin/financeiro"
-            )
-
-            ||
-
-            location.pathname.startsWith(
-                "/admin/estoque"
-            )
-
-        ) {
-
-            setFinanceiroAberto(true);
-
-        }
-
-
-        /*
-        ================================================
-        ADM
-        ================================================
-        */
-
-        if (
-
-            location.pathname.startsWith(
-                "/admin/usuarios"
-            )
-
-        ) {
-
-            setAdmAberto(true);
-
-        }
-
-    }, [location.pathname]);
-
-
+   
     /*
     =====================================================
     SAIR
@@ -236,55 +156,9 @@ export default function AdminLayout() {
     }
 
 
-    /*
-    =====================================================
-    VERIFICAR SE MARKETING ESTÁ ATIVO
-    =====================================================
-    */
-
-    const marketingAtivo =
-
-        location.pathname.startsWith(
-            "/admin/news"
-        )
-
-        ||
-
-        location.pathname.startsWith(
-            "/admin/projetos"
-        );
 
 
-    /*
-    =====================================================
-    VERIFICAR SE FINANCEIRO ESTÁ ATIVO
-    =====================================================
-    */
 
-    const financeiroAtivo =
-
-        location.pathname.startsWith(
-            "/admin/financeiro"
-        )
-
-        ||
-
-        location.pathname.startsWith(
-            "/admin/estoque"
-        );
-
-
-    /*
-    =====================================================
-    VERIFICAR SE ADM ESTÁ ATIVO
-    =====================================================
-    */
-
-    const admAtivo =
-
-        location.pathname.startsWith(
-            "/admin/usuarios"
-        );
 
 
     /*
@@ -513,135 +387,23 @@ export default function AdminLayout() {
                         }
 
 
-                        {/* ==========================================
+                                              {/* ==========================================
                             FINANCEIRO
                         ========================================== */}
 
                         {
-
                             (
-
-                                role ===
-                                   "Administrativo Geral"
-
-                                ||
-
-                                role ===
-                                    "financeiro"
-
-                                ||
-
-                                role ===
-                                    "Agregado"
-
-                            )
-
-                            && (
-
-                                <div
-
-                                    className={`
-                                        admin__menu-group
-                                        ${
-                                            financeiroAtivo
-                                                ? "ativo"
-                                                : ""
-                                        }
-                                    `}
-
+                                role === "Administrativo Geral" ||
+                                role === "financeiro" ||
+                                role === "Agregado"
+                            ) && (
+                                <NavLink
+                                    to="/admin/financeiro"
+                                    onClick={fecharMenu}
                                 >
-
-
-                                    <button
-
-                                        type="button"
-
-                                        className={`
-                                            admin__menu-toggle
-                                            ${
-                                                financeiroAtivo
-                                                    ? "active"
-                                                    : ""
-                                            }
-                                        `}
-
-                                        onClick={() =>
-                                            setFinanceiroAberto(
-                                                !financeiroAberto
-                                            )
-                                        }
-
-                                    >
-
-                                        <span>
-                                            Financeiro
-                                        </span>
-
-
-                                        <span
-                                            className={`
-                                                admin__arrow
-                                                ${
-                                                    financeiroAberto
-                                                        ? "aberta"
-                                                        : ""
-                                                }
-                                            `}
-                                        >
-
-                                            ›
-
-                                        </span>
-
-                                    </button>
-
-
-                                    <div
-
-                                        className={`
-                                            admin__submenu
-                                            ${
-                                                financeiroAberto
-                                                    ? "aberto"
-                                                    : ""
-                                            }
-                                        `}
-
-                                    >
-
-
-                                        <NavLink
-
-                                            to="/admin/financeiro"
-
-                                            onClick={fecharMenu}
-
-                                        >
-
-                                            Financeiro
-
-                                        </NavLink>
-
-
-                                        {
-                                            role !== "Agregado" && (
-                                                <NavLink
-                                                    to="/admin/estoque"
-                                                    onClick={fecharMenu}
-                                                >
-                                                    Estoque
-                                                </NavLink>
-                                            )
-                                        }
-
-
-                                    </div>
-
-
-                                </div>
-
+                                    Financeiro
+                                </NavLink>
                             )
-
                         }
 
 
@@ -650,231 +412,43 @@ export default function AdminLayout() {
                         ========================================== */}
 
                         {
-
-                            role ===
-                                "Administrativo Geral"
-
-                            && (
-
-                                <div
-
-                                    className={`
-                                        admin__menu-group
-                                        ${
-                                            marketingAtivo
-                                                ? "ativo"
-                                                : ""
-                                        }
-                                    `}
-
+                            role === "Administrativo Geral" && (
+                                <NavLink
+                                    to="/admin/MKT"
+                                    onClick={fecharMenu}
+                                    className={({ isActive }) =>
+                                        isActive ||
+                                        location.pathname.startsWith("/admin/news") ||
+                                        location.pathname.startsWith("/admin/projetos")
+                                            ? "active"
+                                            : ""
+                                    }
                                 >
-
-
-                                    <button
-
-                                        type="button"
-
-                                        className={`
-                                            admin__menu-toggle
-                                            ${
-                                                marketingAtivo
-                                                    ? "active"
-                                                    : ""
-                                            }
-                                        `}
-
-                                        onClick={() =>
-                                            setMarketingAberto(
-                                                !marketingAberto
-                                            )
-                                        }
-
-                                    >
-
-                                        <span>
-                                            Marketing
-                                        </span>
-
-
-                                        <span
-                                            className={`
-                                                admin__arrow
-                                                ${
-                                                    marketingAberto
-                                                        ? "aberta"
-                                                        : ""
-                                                }
-                                            `}
-                                        >
-
-                                            ›
-
-                                        </span>
-
-                                    </button>
-
-
-                                    <div
-
-                                        className={`
-                                            admin__submenu
-                                            ${
-                                                marketingAberto
-                                                    ? "aberto"
-                                                    : ""
-                                            }
-                                        `}
-
-                                    >
-
-
-                                        <NavLink
-
-                                            to="/admin/news"
-
-                                            onClick={fecharMenu}
-
-                                        >
-
-                                            News
-
-                                        </NavLink>
-
-
-                                        <NavLink
-
-                                            to="/admin/projetos"
-
-                                            onClick={fecharMenu}
-
-                                        >
-
-                                            Projetos
-
-                                        </NavLink>
-
-
-                                    </div>
-
-
-                                </div>
-
+                                    Marketing
+                                </NavLink>
                             )
-
                         }
 
 
-                        {/* ==========================================
+
+                                             {/* ==========================================
                             ADM
                         ========================================== */}
 
                         {
-
-                            role ===
-                               "Administrativo Geral"
-
-                            && (
-
-                                <div
-
-                                    className={`
-                                        admin__menu-group
-                                        ${
-                                            admAtivo
-                                                ? "ativo"
-                                                : ""
-                                        }
-                                    `}
-
+                            role === "Administrativo Geral" && (
+                                <NavLink
+                                    to="/admin/usuarios"
+                                    onClick={fecharMenu}
                                 >
-
-
-                                    <button
-
-                                        type="button"
-
-                                        className={`
-                                            admin__menu-toggle
-                                            ${
-                                                admAtivo
-                                                    ? "active"
-                                                    : ""
-                                            }
-                                        `}
-
-                                        onClick={() =>
-                                            setAdmAberto(
-                                                !admAberto
-                                            )
-                                        }
-
-                                    >
-
-                                        <span>
-                                            ADM
-                                        </span>
-
-
-                                        <span
-                                            className={`
-                                                admin__arrow
-                                                ${
-                                                    admAberto
-                                                        ? "aberta"
-                                                        : ""
-                                                }
-                                            `}
-                                        >
-
-                                            ›
-
-                                        </span>
-
-                                    </button>
-
-
-                                    <div
-
-                                        className={`
-                                            admin__submenu
-                                            ${
-                                                admAberto
-                                                    ? "aberto"
-                                                    : ""
-                                            }
-                                        `}
-
-                                    >
-
-
-                                        <NavLink
-
-                                            to="/admin/usuarios"
-
-                                            onClick={fecharMenu}
-
-                                        >
-
-                                            Usuários
-
-                                        </NavLink>
-
-
-                                    </div>
-
-
-                                </div>
-
+                                        ADM
+                                </NavLink>
                             )
-
                         }
-
 
                     </nav>
 
-
                 </div>
-
 
                 {/* =================================================
                     PERFIL + SAIR

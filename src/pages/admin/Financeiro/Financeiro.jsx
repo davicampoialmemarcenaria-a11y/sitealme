@@ -2,8 +2,10 @@ import {
     FiArrowRight,
     FiFileText,
     FiBookOpen,
-    FiClipboard
+    FiClipboard,
+    FiPackage
 } from "react-icons/fi";
+
 
 import {
     useNavigate
@@ -30,6 +32,11 @@ export default function Financeiro() {
     function abrirFormularioCustos() {
         navigate("/admin/financeiro/formulario-custo");
     }
+    function abrirEstoque() {
+        navigate("/admin/estoque");
+    }
+
+
 
     return (
         <section className="financeiro-page">
@@ -121,6 +128,32 @@ export default function Financeiro() {
                             <FiArrowRight />
                         </div>
                     </button>
+                    {role !== "Agregado" && (
+                        <button
+                            type="button"
+                            className="financeiro-card"
+                            onClick={abrirEstoque}
+                            aria-label="Abrir Estoque"
+                        >
+                            <div className="financeiro-card-icon" aria-hidden="true">
+                                <FiPackage />
+                            </div>
+
+                            <div className="financeiro-card-content">
+                                <span>FINANCEIRO</span>
+                                <h2>Estoque</h2>
+                                <p>
+                                    Controle entradas, saídas e saldos de materiais da ALME.
+                                </p>
+                            </div>
+
+                            <div className="financeiro-card-arrow" aria-hidden="true">
+                                <FiArrowRight />
+                            </div>
+                        </button>
+                    )}
+
+
                 </div>
             </section>
         </section>

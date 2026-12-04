@@ -93,7 +93,7 @@ export default function Producao() {
                         </span>
 
                         <h2>
-                            Obras
+                            Esteira de Produção
                         </h2>
 
                         <p>
