@@ -239,9 +239,15 @@ const CHECKLIST_VALIDACAO_VENDA = [
 ];
 
 const CAMPOS_PADRAO_POR_FASE = {
+    estruturacao_proposta: {
+        "Você aprova essa estruturação?": "Não"
+    },
     em_analise: {
         "Você aprova a estrutura do orçamento?": "Sim",
         "O que precisa ser revisado": ""
+    },
+    revisao_proposta: {
+        "Você aprova as alterações e revisões feitas no orçamento?": "Não"
     },
     envio_proposta: {
         "Você já enviou o PDF para o cliente?": "Não",
@@ -249,11 +255,13 @@ const CAMPOS_PADRAO_POR_FASE = {
         "Enviado para": ""
     },
     alinhamento: {
+        "O cliente concordou com as condições?": "Não",
         "Condições de pagamento": "Transferência/Pix",
         "Parcelamento": "Não",
         "Detalhes": ""
     },
     fechamento: {
+        "Finalizar fechamento e enviar para validação?": "Não",
         "Data prevista para entrega do projeto": "",
         "Previsão de medição - Piso/Forro": "",
         "Previsão de medição - Bancadas": "",
@@ -266,18 +274,6 @@ const CAMPOS_PADRAO_POR_FASE = {
         "Decisão da validação": "Validar",
         "Checklist validado": "Nenhum"
     }
-};
-
-const TRANSICOES_PERMITIDAS = {
-    estruturacao_proposta: ["em_analise", "perdidos"],
-    em_analise: ["envio_proposta", "revisao_proposta", "perdidos"],
-    revisao_proposta: ["em_analise", "perdidos"],
-    envio_proposta: ["alinhamento", "perdidos"],
-    alinhamento: ["fechamento", "perdidos"],
-    fechamento: ["validacao_venda", "perdidos"],
-    validacao_venda: ["ganhos", "revisao_proposta", "perdidos"],
-    ganhos: ["perdidos"],
-    perdidos: ["estruturacao_proposta"]
 };
 
 
@@ -1224,6 +1220,8 @@ const [avisoPersonalizado, setAvisoPersonalizado] =
 
 const [confirmacaoPersonalizada, setConfirmacaoPersonalizada] =
     useState(null);
+const [confirmacaoExcluirOrcamento, setConfirmacaoExcluirOrcamento] = useState(null);
+const [textoConfirmacaoExclusao, setTextoConfirmacaoExclusao] = useState("");
 
         const [pesquisaCliente, setPesquisaCliente] =
     useState("");
@@ -1282,20 +1280,110 @@ useEffect(() => {
     carregarCidadesEBairros();
 }, []);
 
-const garantirCidadeEBairroNoBanco = async (cidadeNome, bairroNome) => {
-    const c = String(cidadeNome || "").trim();
-    const b = String(bairroNome || "").trim();
-
-    if (c && !cidadesDisponiveis.some(item => normalizeText(item.nome) === normalizeText(c))) {
-        await supabase.from("orcamento_cidades").insert({ nome: c });
-    }
-    if (c && b && !bairrosDisponiveis.some(
-        item => normalizeText(item.cidade_nome) === normalizeText(c) && normalizeText(item.nome) === normalizeText(b)
-    )) {
-        await supabase.from("orcamento_bairros").insert({ cidade_nome: c, nome: b });
-    }
-    await carregarCidadesEBairros();
+const formatarNomeLocal = (texto = "") => {
+    const limpo = String(texto || "").trim().replace(/\s+/g, " ");
+    if (!limpo) return "";
+    const excecoes = new Set(["da", "de", "do", "das", "dos", "e"]);
+    return limpo
+        .toLowerCase()
+        .split(" ")
+        .map((palavra, index) =>
+            index > 0 && excecoes.has(palavra)
+                ? palavra
+                : palavra.charAt(0).toUpperCase() + palavra.slice(1)
+        )
+        .join(" ");
 };
+
+const garantirCidadeEBairroNoBanco = async (cidadeNome, bairroNome) => {
+    const cidadeNorm = normalizeText(cidadeNome);
+    const bairroNorm = normalizeText(bairroNome);
+
+    // Se já existir no banco (independente de maiúsculas/acentos), reaproveita o nome oficial já cadastrado
+    const cidadeExistente = cidadesDisponiveis.find(
+        item => normalizeText(item.nome) === cidadeNorm
+    );
+    const cidadeOficial = cidadeExistente
+        ? cidadeExistente.nome
+        : formatarNomeLocal(cidadeNome);
+
+    if (cidadeOficial && !cidadeExistente) {
+        await supabase.from("orcamento_cidades").insert({ nome: cidadeOficial });
+    }
+
+    const bairroExistente = bairrosDisponiveis.find(
+        item =>
+            normalizeText(item.cidade_nome) === normalizeText(cidadeOficial) &&
+            normalizeText(item.nome) === bairroNorm
+    );
+    const bairroOficial = bairroExistente
+        ? bairroExistente.nome
+        : formatarNomeLocal(bairroNome);
+
+    if (cidadeOficial && bairroOficial && !bairroExistente) {
+        await supabase
+            .from("orcamento_bairros")
+            .insert({ cidade_nome: cidadeOficial, nome: bairroOficial });
+    }
+
+    await carregarCidadesEBairros();
+    return { cidade: cidadeOficial, bairro: bairroOficial };
+};
+
+const sugestoesCidades = useMemo(() => {
+    const mapa = new Map();
+    [
+        ...(cidadesDisponiveis || []).map(c => c.nome),
+        ...(listaOrcamentos || []).map(o => o.cidade)
+    ].forEach(nome => {
+        const formatado = formatarNomeLocal(nome);
+        const chave = normalizeText(formatado);
+        if (chave && !mapa.has(chave)) {
+            mapa.set(chave, formatado);
+        }
+    });
+    return Array.from(mapa.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+}, [cidadesDisponiveis, listaOrcamentos]);
+
+const sugestoesBairros = useMemo(() => {
+    const mapa = new Map();
+    [
+        ...(bairrosDisponiveis || []).map(b => b.nome),
+        ...(listaOrcamentos || []).map(o => o.bairro)
+    ].forEach(nome => {
+        const formatado = formatarNomeLocal(nome);
+        const chave = normalizeText(formatado);
+        if (chave && !mapa.has(chave)) {
+            mapa.set(chave, formatado);
+        }
+    });
+    return Array.from(mapa.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+}, [bairrosDisponiveis, listaOrcamentos]);
+
+const mapaBairroParaCidade = useMemo(() => {
+    const mapa = new Map();
+
+    // 1. Primeiro olha para a tabela oficial orcamento_bairros
+    (bairrosDisponiveis || []).forEach(b => {
+        const bairroNorm = normalizeText(b.nome);
+        const cidadeFmt = formatarNomeLocal(b.cidade_nome);
+        if (bairroNorm && cidadeFmt && !mapa.has(bairroNorm)) {
+            mapa.set(bairroNorm, cidadeFmt);
+        }
+    });
+
+    // 2. Depois complementa com associações já salvas nos orçamentos
+    (listaOrcamentos || []).forEach(o => {
+        const bairroNorm = normalizeText(o.bairro);
+        const cidadeFmt = formatarNomeLocal(o.cidade);
+        if (bairroNorm && cidadeFmt && !mapa.has(bairroNorm)) {
+            mapa.set(bairroNorm, cidadeFmt);
+        }
+    });
+
+    return mapa;
+}, [bairrosDisponiveis, listaOrcamentos]);
+
 
 // Renova automaticamente o vencimento para +7 dias no banco sempre que houver qualquer alteração no card
 const renovarVencimentoNoBanco = async (idOrcamento) => {
@@ -1433,7 +1521,14 @@ const salvarFormularioFasePeloCard = async (faseKey, registroExistenteId = null)
     let destaqueVermelho = false;
     let comentarioAutomatico = null;
 
-    // 1. EM ANÁLISE: Sim -> Envio da proposta | Não -> Revisão da proposta
+    // 1. ESTRUTURAÇÃO DA PROPOSTA: Sim -> Em análise | Não -> permanece
+    if (faseKey === "estruturacao_proposta") {
+        if (dadosEdicaoHistorico["Você aprova essa estruturação?"] === "Sim") {
+            proximaFase = "em_analise";
+        }
+    }
+
+    // 2. EM ANÁLISE: Sim -> Envio da proposta | Não -> Revisão da proposta
     if (faseKey === "em_analise") {
         const aprova = dadosEdicaoHistorico["Você aprova a estrutura do orçamento?"];
         if (aprova === "Sim") {
@@ -1451,15 +1546,35 @@ const salvarFormularioFasePeloCard = async (faseKey, registroExistenteId = null)
         }
     }
 
-    // 2. ENVIO DA PROPOSTA: "Você já enviou o PDF para o cliente?" -> Sim = Alinhamento | Não = permanece
+    // 3. REVISÃO DA PROPOSTA: Sim -> Em análise | Não -> permanece
+    if (faseKey === "revisao_proposta") {
+        if (dadosEdicaoHistorico["Você aprova as alterações e revisões feitas no orçamento?"] === "Sim") {
+            proximaFase = "em_analise";
+        }
+    }
+
+    // 4. ENVIO DA PROPOSTA: Sim -> Alinhamento | Não -> permanece
     if (faseKey === "envio_proposta") {
-        const jaEnviou = dadosEdicaoHistorico["Você já enviou o PDF para o cliente?"];
-        if (jaEnviou === "Sim") {
+        if (dadosEdicaoHistorico["Você já enviou o PDF para o cliente?"] === "Sim") {
             proximaFase = "alinhamento";
         }
     }
 
-    // 3. VALIDAÇÃO DA VENDA: Validar -> Ganhos | Invalidar -> Revisão da proposta
+    // 5. ALINHAMENTO: Sim -> Fechamento | Não -> permanece
+    if (faseKey === "alinhamento") {
+        if (dadosEdicaoHistorico["O cliente concordou com as condições?"] === "Sim") {
+            proximaFase = "fechamento";
+        }
+    }
+
+    // 6. FECHAMENTO: Sim -> Validação da venda | Não -> permanece
+    if (faseKey === "fechamento") {
+        if (dadosEdicaoHistorico["Finalizar fechamento e enviar para validação?"] === "Sim") {
+            proximaFase = "validacao_venda";
+        }
+    }
+
+    // 7. VALIDAÇÃO DA VENDA: Validar -> Ganhos | Invalidar -> Revisão da proposta
     if (faseKey === "validacao_venda") {
         const decisao = dadosEdicaoHistorico["Decisão da validação"];
         if (decisao === "Validar") {
@@ -1528,7 +1643,7 @@ const salvarFormularioFasePeloCard = async (faseKey, registroExistenteId = null)
         setCardDetalhes(prev => prev ? ({ ...prev, status: proximaFase, data_vencimento: novaDataVencimento }) : null);
     }
 
-        if (proximaFase && proximaFase !== faseKey) {
+    if (proximaFase && proximaFase !== faseKey) {
         await supabase.from("orcamento_historico_fases").insert({
             orcamento_id: cardDetalhes.id,
             fase_origem: faseTitulo,
@@ -1541,7 +1656,6 @@ const salvarFormularioFasePeloCard = async (faseKey, registroExistenteId = null)
             autor_nome: autor.nome
         });
     }
-
 
     const { data } = await supabase
         .from("orcamento_historico_fases")
@@ -3332,21 +3446,14 @@ const validarTransicaoStatus = (statusAtual, novoStatus) => {
         return `De "${statusLabel(atual)}" só é permitido mover para ${nomesPermitidos || "nenhuma fase"}.`;
     }
 
-    // Fases que exigem resposta do formulário antes de avançar (exceto ir para Perdidos)
-    if (novo !== "perdidos") {
-        if (atual === "em_analise") {
-            return 'Para avançar de "Em análise", responda o formulário na aba "Informações Preenchidas (Fases)" do card.';
-        }
-        if (atual === "envio_proposta") {
-            return 'Para avançar para "Alinhamento", confirme o envio do PDF na aba "Informações Preenchidas (Fases)" do card.';
-        }
-        if (atual === "validacao_venda") {
-            return 'Para mover de "Validação da venda", selecione "Validar" ou "Invalidar" na aba "Informações Preenchidas (Fases)" do card.';
-        }
+    // Únicas movimentações manuais permitidas: mandar para "Perdidos" ou reabrir de "Perdidos"
+    if (novo === "perdidos" || atual === "perdidos") {
+        return null;
     }
 
-    return null;
+    return `Para avançar de "${statusLabel(atual)}", responda o formulário na aba "Informações Preenchidas (Fases)" do card.`;
 };
+
 
     /*
     =================================================
@@ -3923,10 +4030,11 @@ const confirmarCriacaoInicialOrcamento = async (event) => {
         return;
     }
 
-    await garantirCidadeEBairroNoBanco(
-        dadosNovoOrcamento.cidade,
-        dadosNovoOrcamento.bairro
-    );
+const { cidade: cidadeLimpa, bairro: bairroLimpo } = await garantirCidadeEBairroNoBanco(
+    dadosNovoOrcamento.cidade,
+    dadosNovoOrcamento.bairro
+);
+
 
     sessionStorage.removeItem(getSessionStateKey("", ""));
     sessionStorage.removeItem(getScrollStateKey("", ""));
@@ -3950,8 +4058,8 @@ const confirmarCriacaoInicialOrcamento = async (event) => {
         perfil_cliente: dadosNovoOrcamento.perfil_cliente,
         referencia: dadosNovoOrcamento.referencia,
         caminho_cliente: dadosNovoOrcamento.caminho_cliente,
-        cidade: dadosNovoOrcamento.cidade.trim(),
-        bairro: dadosNovoOrcamento.bairro.trim(),
+        cidade: cidadeLimpa,
+        bairro: bairroLimpo,
         temperatura: dadosNovoOrcamento.temperatura || "Morna",
         data_vencimento: dadosNovoOrcamento.data_vencimento || obterDataVencimentoPadrao(),
         status: "estruturacao_proposta",
@@ -3995,10 +4103,11 @@ const moverOrcamentoKanban = async (idCard, novoStatus) => {
         setColunaEmDestaque(null);
 
         // Se o bloqueio for por falta de formulário da fase atual, já abre o card direto na aba e no formulário certo
-        if (
+                if (
             statusDestino !== "perdidos" &&
-            ["em_analise", "envio_proposta", "validacao_venda"].includes(statusOrigem)
+            Object.keys(CAMPOS_PADRAO_POR_FASE).includes(statusOrigem)
         ) {
+
             setCardDetalhes({
                 ...cardAtual,
                 data_vencimento: cardAtual.data_vencimento
@@ -4379,50 +4488,54 @@ const liberarAlteracaoValorFinal = () => {
         });
     };
 
+const executarExclusaoOrcamentoDefinitiva = async row => {
+    try {
+        setCarregandoLista(true);
+        setErroLista("");
+
+        const { error } = await supabase
+            .from("orcamentos")
+            .delete()
+            .eq("id", row.id);
+
+        if (error) throw error;
+
+        await carregarListaOrcamentos();
+
+        mostrarAviso(
+            "Orçamento excluído com sucesso.",
+            "sucesso"
+        );
+    } catch (error) {
+        console.error(error);
+
+        setErroLista(
+            error.message ||
+            "Não foi possível excluir o orçamento."
+        );
+
+        mostrarAviso(
+            error.message ||
+            "Não foi possível excluir o orçamento."
+        );
+    } finally {
+        setCarregandoLista(false);
+    }
+};
+
 const excluirOrcamento = row => {
     pedirConfirmacao({
         mensagem:
-            `Excluir o orçamento "${row.nome}"?\n\n` +
-            "Todas as versões, ambientes, itens e complementos vinculados serão removidos.",
+            `1ª Confirmação: Deseja realmente excluir o orçamento "${row.nome}"?\n\n` +
+            "Todas as versões, ambientes, itens e complementos vinculados a este orçamento serão removidos.",
 
-        onConfirmar: async () => {
-            try {
-                setCarregandoLista(true);
-                setErroLista("");
-
-                const { error } = await supabase
-                    .from("orcamentos")
-                    .delete()
-                    .eq("id", row.id);
-
-                if (error) throw error;
-
-                await carregarListaOrcamentos();
-
-                mostrarAviso(
-                    "Orçamento excluído com sucesso.",
-                    "sucesso"
-                );
-
-            } catch (error) {
-                console.error(error);
-
-                setErroLista(
-                    error.message ||
-                    "Não foi possível excluir o orçamento."
-                );
-
-                mostrarAviso(
-                    error.message ||
-                    "Não foi possível excluir o orçamento."
-                );
-
-            } finally {
-                setCarregandoLista(false);
-            }
+        onConfirmar: () => {
+            setTextoConfirmacaoExclusao("");
+            setConfirmacaoExcluirOrcamento(row);
         }
     });
 };
+
 
     /*
     =================================================
@@ -9549,7 +9662,8 @@ doc.save(
 
         try {
 
-            await garantirCidadeEBairroNoBanco(orcamento.cidade, orcamento.bairro);
+                        const { cidade: cidadeLimpa, bairro: bairroLimpo } = await garantirCidadeEBairroNoBanco(orcamento.cidade, orcamento.bairro);
+
 
             setSalvando(true);
             setErroBase("");
@@ -9610,8 +9724,9 @@ const eraNovoOrcamento =
     arquiteto_empresa:
         orcamento.arquiteto_empresa || null,
 
-        cidade: orcamento.cidade || null,
-bairro: orcamento.bairro || null,
+                cidade: cidadeLimpa || null,
+        bairro: bairroLimpo || null,
+
 
         perfil_cliente:
     orcamento.perfil_cliente || null,
@@ -10815,11 +10930,17 @@ const orcamentosPorStatus = colunasKanban.reduce(
         return (
             <div className="tabela-orcamento-page tabela-orcamento-lista-page">
 
-                {avisoPersonalizado && (
-    <div
-        className={`orcamento-toast orcamento-toast-${avisoPersonalizado.tipo}`}
-        role="alert"
-    >
+                                              {avisoPersonalizado && (
+                    <div
+                        className={`orcamento-toast orcamento-toast-${avisoPersonalizado.tipo}`}
+                        role="alert"
+                        style={{
+                            zIndex: 999999,
+                            boxShadow: "0 12px 30px rgba(0, 0, 0, 0.35)"
+                        }}
+                    >
+
+
         <span>{avisoPersonalizado.mensagem}</span>
 
         <button
@@ -10872,6 +10993,81 @@ const orcamentosPorStatus = colunasKanban.reduce(
         </div>
     </div>
 )}
+
+{confirmacaoExcluirOrcamento && (
+    <div className="orcamento-modal-overlay" style={{ zIndex: 10000 }}>
+        <div
+            className="orcamento-modal"
+            role="dialog"
+            aria-modal="true"
+            style={{ maxWidth: "460px", width: "95%" }}
+        >
+            <h3 style={{ color: "#dc2626" }}>2ª Confirmação — Exclusão Permanente</h3>
+
+            <p style={{ marginBottom: "12px" }}>
+                Você está prestes a excluir definitivamente o orçamento{" "}
+                <strong>"{confirmacaoExcluirOrcamento.nome}"</strong>.
+            </p>
+
+            <p style={{ marginBottom: "8px", fontSize: "13px" }}>
+                Escreva <strong>"Excluir"</strong> exatamente como está para excluir:
+            </p>
+
+            <input
+                type="text"
+                value={textoConfirmacaoExclusao}
+                onChange={e => setTextoConfirmacaoExclusao(e.target.value)}
+                placeholder="Digite Excluir"
+                autoFocus
+                style={{
+                    width: "100%",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid #d1d5db",
+                    marginBottom: "16px",
+                    fontSize: "14px"
+                }}
+            />
+
+            <div className="orcamento-modal-acoes">
+                <button
+                    type="button"
+                    className="orcamento-modal-cancelar"
+                    onClick={() => {
+                        setConfirmacaoExcluirOrcamento(null);
+                        setTextoConfirmacaoExclusao("");
+                    }}
+                >
+                    Cancelar
+                </button>
+
+                <button
+                    type="button"
+                    disabled={textoConfirmacaoExclusao !== "Excluir"}
+                    style={{
+                        background: textoConfirmacaoExclusao === "Excluir" ? "#dc2626" : "#e5e7eb",
+                        color: textoConfirmacaoExclusao === "Excluir" ? "#ffffff" : "#9ca3af",
+                        border: "none",
+                        padding: "9px 16px",
+                        borderRadius: "8px",
+                        fontWeight: 700,
+                        cursor: textoConfirmacaoExclusao === "Excluir" ? "pointer" : "not-allowed"
+                    }}
+                    onClick={async () => {
+                        if (textoConfirmacaoExclusao !== "Excluir") return;
+                        const alvo = confirmacaoExcluirOrcamento;
+                        setConfirmacaoExcluirOrcamento(null);
+                        setTextoConfirmacaoExclusao("");
+                        await executarExclusaoOrcamentoDefinitiva(alvo);
+                    }}
+                >
+                    Excluir definitivamente
+                </button>
+            </div>
+        </div>
+    </div>
+)}
+
 
                 <div className="tabela-orcamento-lista-topo">
                     <div>
@@ -11469,15 +11665,32 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                     <label>Cidade (selecione ou digite para cadastrar)</label>
                                     <input type="text" list="lista-cidades-orcamento" value={dadosNovoOrcamento.cidade} onChange={e => setDadosNovoOrcamento(p => ({ ...p, cidade: e.target.value }))} placeholder="Digite ou escolha a cidade..." />
                                     <datalist id="lista-cidades-orcamento">
-                                        {cidadesDisponiveis.map(c => <option key={c.id} value={c.nome} />)}
-                                    </datalist>
+    {sugestoesCidades.map(nome => <option key={nome} value={nome} />)}
+</datalist>
+
                                 </div>
                                 <div className="orcamento-field">
                                     <label>Bairro (selecione ou digite para cadastrar)</label>
-                                    <input type="text" list="lista-bairros-orcamento" value={dadosNovoOrcamento.bairro} onChange={e => setDadosNovoOrcamento(p => ({ ...p, bairro: e.target.value }))} placeholder="Digite ou escolha o bairro..." />
+                                    <input
+    type="text"
+    list="lista-bairros-orcamento"
+    value={dadosNovoOrcamento.bairro}
+    onChange={e => {
+        const novoBairro = e.target.value;
+        const cidadeEncontrada = mapaBairroParaCidade.get(normalizeText(novoBairro));
+        setDadosNovoOrcamento(p => ({
+            ...p,
+            bairro: novoBairro,
+            cidade: !p.cidade.trim() && cidadeEncontrada ? cidadeEncontrada : p.cidade
+        }));
+    }}
+    placeholder="Digite ou escolha o bairro..."
+/>
+
                                     <datalist id="lista-bairros-orcamento">
-                                        {bairrosDisponiveis.filter(b => !dadosNovoOrcamento.cidade || normalizeText(b.cidade_nome) === normalizeText(dadosNovoOrcamento.cidade)).map(b => <option key={b.id} value={b.nome} />)}
-                                    </datalist>
+    {sugestoesBairros.map(nome => <option key={nome} value={nome} />)}
+</datalist>
+
                                 </div>
                                                                                               <div className="orcamento-modal-acoes" style={{ gridColumn: "1 / -1" }}>
                                     <button type="button" className="orcamento-modal-cancelar" onClick={() => setModalNovoOrcamentoAberto(false)}>Cancelar</button>
@@ -11532,7 +11745,7 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                 <form
                                     onSubmit={async (e) => {
                                         e.preventDefault();
-                                        await garantirCidadeEBairroNoBanco(cardDetalhes.cidade, cardDetalhes.bairro);
+                                                                               const { cidade: cidadeLimpa, bairro: bairroLimpo } = await garantirCidadeEBairroNoBanco(cardDetalhes.cidade, cardDetalhes.bairro);
                                         const novaData = obterDataVencimentoPadrao();
                                         await supabase.from("orcamentos").update({
                                             nome: cardDetalhes.nome,
@@ -11542,11 +11755,13 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                             perfil_cliente: cardDetalhes.perfil_cliente || null,
                                             referencia: cardDetalhes.referencia || null,
                                             caminho_cliente: cardDetalhes.caminho_cliente || null,
-                                            cidade: cardDetalhes.cidade || null,
-                                            bairro: cardDetalhes.bairro || null,
+                                            cidade: cidadeLimpa || null,
+                                            bairro: bairroLimpo || null,
                                             temperatura: cardDetalhes.temperatura || null,
                                             data_vencimento: `${novaData}T23:59:59`
                                         }).eq("id", cardDetalhes.id);
+                                        setCardDetalhes(p => ({ ...p, cidade: cidadeLimpa, bairro: bairroLimpo }));
+
                                         await carregarListaOrcamentos();
                                         mostrarAviso("Informações atualizadas e vencimento renovado para 7 dias.", "sucesso");
                                     }}
@@ -11562,8 +11777,36 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                         </select>
                                     </div>
                                     <div className="orcamento-field"><label>Arquiteto / Empresa</label><input value={cardDetalhes.arquiteto_empresa || ""} onChange={e => setCardDetalhes(p => ({ ...p, arquiteto_empresa: e.target.value }))} /></div>
-                                    <div className="orcamento-field"><label>Cidade</label><input list="lista-cidades-orcamento" value={cardDetalhes.cidade || ""} onChange={e => setCardDetalhes(p => ({ ...p, cidade: e.target.value }))} /></div>
-                                    <div className="orcamento-field"><label>Bairro</label><input list="lista-bairros-orcamento" value={cardDetalhes.bairro || ""} onChange={e => setCardDetalhes(p => ({ ...p, bairro: e.target.value }))} /></div>
+                                                                        <div className="orcamento-field">
+                                        <label>Cidade</label>
+                                        <input list="lista-cidades-detalhes" value={cardDetalhes.cidade || ""} onChange={e => setCardDetalhes(p => ({ ...p, cidade: e.target.value }))} />
+                                        <datalist id="lista-cidades-detalhes">
+    {sugestoesCidades.map(nome => <option key={nome} value={nome} />)}
+</datalist>
+
+                                    </div>
+                                    <div className="orcamento-field">
+                                        <label>Bairro</label>
+                                        <input
+    list="lista-bairros-detalhes"
+    value={cardDetalhes.bairro || ""}
+    onChange={e => {
+        const novoBairro = e.target.value;
+        const cidadeEncontrada = mapaBairroParaCidade.get(normalizeText(novoBairro));
+        setCardDetalhes(p => ({
+            ...p,
+            bairro: novoBairro,
+            cidade: !String(p.cidade || "").trim() && cidadeEncontrada ? cidadeEncontrada : p.cidade
+        }));
+    }}
+/>
+
+                                        <datalist id="lista-bairros-detalhes">
+    {sugestoesBairros.map(nome => <option key={nome} value={nome} />)}
+</datalist>
+
+                                    </div>
+
                                     <div className="orcamento-field">
                                         <label>Perfil do cliente</label>
                                         <select value={cardDetalhes.perfil_cliente || ""} onChange={e => setCardDetalhes(p => ({ ...p, perfil_cliente: e.target.value }))}>
@@ -11594,12 +11837,14 @@ const orcamentosPorStatus = colunasKanban.reduce(
                             )}
                             
 
-                                                        {abaCardDetalhes === "historico" && (
+                                                                                    {abaCardDetalhes === "historico" && (
                                 <div className="orcamento-historico-lista">
                                     {carregandoHistorico ? (
                                         <p>Carregando...</p>
-                                    ) : (
-                                        Object.entries(CAMPOS_PADRAO_POR_FASE)
+                                    ) : (() => {
+                                        const statusAtualCard = statusValue(cardDetalhes.status);
+
+                                        return Object.entries(CAMPOS_PADRAO_POR_FASE)
                                             .map(([faseKey, camposPadrao]) => {
                                                 const faseTitulo = statusLabel(faseKey);
                                                 const registroSalvo = historicoCard.find(
@@ -11608,18 +11853,32 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                                         reg.dados_preenchidos &&
                                                         Object.keys(reg.dados_preenchidos).length > 0
                                                 );
-                                                                                                const ultimaAtualizacao = registroSalvo?.created_at
+
+                                                const jaPassouPelaFase =
+                                                    faseKey === statusAtualCard ||
+                                                    Boolean(registroSalvo) ||
+                                                    historicoCard.some(
+                                                        reg =>
+                                                            reg.fase_destino === faseTitulo ||
+                                                            reg.fase_origem === faseTitulo
+                                                    );
+
+                                                const ultimaAtualizacao = registroSalvo?.created_at
                                                     ? new Date(registroSalvo.created_at).getTime()
-                                                    : 0;
+                                                    : faseKey === statusAtualCard
+                                                        ? Number.MAX_SAFE_INTEGER
+                                                        : 0;
 
                                                 return {
                                                     faseKey,
                                                     camposPadrao,
                                                     faseTitulo,
                                                     registroSalvo,
+                                                    jaPassouPelaFase,
                                                     ultimaAtualizacao
                                                 };
                                             })
+                                            .filter(item => item.jaPassouPelaFase)
                                             .sort((a, b) => {
                                                 if (a.ultimaAtualizacao === b.ultimaAtualizacao) return 0;
                                                 if (a.ultimaAtualizacao === 0) return 1;
@@ -11627,42 +11886,43 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                                 return b.ultimaAtualizacao - a.ultimaAtualizacao;
                                             })
                                             .map(({ faseKey, camposPadrao, faseTitulo, registroSalvo }) => {
-                                                const estaEditando = editandoHistoricoId === faseKey;
+                                                const ehFaseAtual = faseKey === statusAtualCard;
+                                                const estaEditando = ehFaseAtual && editandoHistoricoId === faseKey;
                                                 const dadosAtuais = registroSalvo?.dados_preenchidos || {};
 
-
-                                          
-
-                                            return (
-                                                <div key={faseKey} className="orcamento-historico-item">
-                                                    <div className="orcamento-historico-topo">
-                                                        <strong>Fase: {faseTitulo}</strong>
-                                                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                                                            {registroSalvo ? (
-                                                                <span>
-                                                                    Por <strong>{registroSalvo.autor_nome || "Sistema"}</strong> em{" "}
-                                                                    {new Date(registroSalvo.created_at).toLocaleString("pt-BR")}
-                                                                </span>
-                                                            ) : (
-                                                                <span style={{ color: "#9ca3af", fontSize: "12px" }}>Não preenchido</span>
-                                                            )}
-                                                            {!estaEditando && (
-                                                                <button
-                                                                    type="button"
-                                                                    className="orcamento-lista-editar"
-                                                                    onClick={() => {
-                                                                        setEditandoHistoricoId(faseKey);
-                                                                        setDadosEdicaoHistorico({
-                                                                            ...camposPadrao,
-                                                                            ...dadosAtuais
-                                                                        });
-                                                                    }}
-                                                                >
-                                                                    <FiEdit2 /> {registroSalvo ? "Editar" : "Preencher"}
-                                                                </button>
-                                                            )}
+                                                return (
+                                                    <div key={faseKey} className="orcamento-historico-item">
+                                                        <div className="orcamento-historico-topo">
+                                                            <strong>
+                                                                Fase: {faseTitulo}
+                                                                {ehFaseAtual ? " (Atual)" : ""}
+                                                            </strong>
+                                                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                                                {registroSalvo ? (
+                                                                    <span>
+                                                                        Por <strong>{registroSalvo.autor_nome || "Sistema"}</strong> em{" "}
+                                                                        {new Date(registroSalvo.created_at).toLocaleString("pt-BR")}
+                                                                    </span>
+                                                                ) : (
+                                                                    <span style={{ color: "#9ca3af", fontSize: "12px" }}>Não preenchido</span>
+                                                                )}
+                                                                {ehFaseAtual && !estaEditando && (
+                                                                    <button
+                                                                        type="button"
+                                                                        className="orcamento-lista-editar"
+                                                                        onClick={() => {
+                                                                            setEditandoHistoricoId(faseKey);
+                                                                            setDadosEdicaoHistorico({
+                                                                                ...camposPadrao,
+                                                                                ...dadosAtuais
+                                                                            });
+                                                                        }}
+                                                                    >
+                                                                        <FiEdit2 /> {registroSalvo ? "Editar" : "Preencher"}
+                                                                    </button>
+                                                                )}
+                                                            </div>
                                                         </div>
-                                                    </div>
                                                     {estaEditando ? (
                                                         <div className="orcamento-fase-form">
                                                            {Object.keys({ ...camposPadrao, ...dadosEdicaoHistorico }).map(chave => {
@@ -11670,11 +11930,14 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                                                 const valorAtual = String(dadosEdicaoHistorico[chave] ?? "");
                                                                 const atualizarCampoEdicao = novoValor =>
                                                                     setDadosEdicaoHistorico(prev => ({ ...prev, [chave]: novoValor }));
-
-                                                             if (
+if (
+    chave === "Você aprova essa estruturação?" ||
     chave === "Você aprova a estrutura do orçamento?" ||
-    chave === "Reunião de onboarding deve acontecer?" ||
-    chave === "Você já enviou o PDF para o cliente?"
+    chave === "Você aprova as alterações e revisões feitas no orçamento?" ||
+    chave === "Você já enviou o PDF para o cliente?" ||
+    chave === "O cliente concordou com as condições?" ||
+    chave === "Finalizar fechamento e enviar para validação?" ||
+    chave === "Reunião de onboarding deve acontecer?"
 ) {
     return (
         <div key={chave}>
@@ -11686,6 +11949,7 @@ const orcamentosPorStatus = colunasKanban.reduce(
         </div>
     );
 }
+
 
 if (chave === "Decisão da validação") {
     return (
@@ -11783,11 +12047,12 @@ if (chave === "Decisão da validação") {
                                                                 );
                                                             })}
                                                         </div>
-                                                                                                     ) : null}
+                                                                                                             ) : null}
                                                 </div>
                                             );
-                                        })
-                                    )}
+                                        });
+                                    })()}
+
 
                                     {/* LINHA DO TEMPO COMPLETA DE MOVIMENTAÇÕES */}
                                     {!carregandoHistorico && historicoCard.filter(h => h.tipo !== "comentario").length > 0 && (
@@ -11864,21 +12129,32 @@ if (chave === "Decisão da validação") {
                                             value={novoComentarioCard}
                                             onChange={e => setNovoComentarioCard(e.target.value)}
                                         />
-                                        <button
+                                                                                                                        <button
                                             type="button"
                                             className="orcamento-modal-confirmar"
                                             onClick={async () => {
-                                                if (!novoComentarioCard.trim()) return;
+                                                if (!novoComentarioCard.trim()) {
+                                                    mostrarAviso("Digite um comentário antes de enviar.");
+                                                    return;
+                                                }
                                                 const autor = await obterUsuarioLogadoInfo();
-                                                await supabase.from("orcamento_historico_fases").insert({
-                                                    orcamento_id: cardDetalhes.id,
-                                                    fase_destino: statusLabel(cardDetalhes.status),
-                                                    tipo: "comentario",
-                                                    destaque_vermelho: false,
-                                                    comentario: novoComentarioCard.trim(),
-                                                    created_by: autor.id,
-                                                    autor_nome: autor.nome
-                                                });
+                                                const { error: commentError } = await supabase
+                                                    .from("orcamento_historico_fases")
+                                                    .insert({
+                                                        orcamento_id: cardDetalhes.id,
+                                                        fase_destino: statusLabel(cardDetalhes.status),
+                                                        tipo: "comentario",
+                                                        destaque_vermelho: false,
+                                                        comentario: novoComentarioCard.trim(),
+                                                        created_by: autor.id,
+                                                        autor_nome: autor.nome
+                                                    });
+
+                                                if (commentError) {
+                                                    mostrarAviso(commentError.message || "Erro ao salvar comentário.");
+                                                    return;
+                                                }
+
                                                 await renovarVencimentoNoBanco(cardDetalhes.id);
                                                 setNovoComentarioCard("");
                                                 const { data } = await supabase
@@ -11888,10 +12164,13 @@ if (chave === "Decisão da validação") {
                                                     .order("created_at", { ascending: false });
                                                 setHistoricoCard(data || []);
                                                 await carregarListaOrcamentos();
+                                                mostrarAviso("Comentário salvo com sucesso!", "sucesso");
                                             }}
                                         >
                                             Enviar
                                         </button>
+
+
                                     </div>
 
                                     <div className="orcamento-comentarios-lista">
@@ -11905,8 +12184,7 @@ if (chave === "Decisão da validação") {
                                                     <span>
                                                         {item.fase_destino} • {new Date(item.created_at).toLocaleString("pt-BR")}
                                                     </span>
-                                                </div>
-                                                <p>{item.comentario}</p>
+                                                </div><p>{item.comentario}</p>
                                             </div>
                                         ))}
                                     </div>
@@ -11915,32 +12193,36 @@ if (chave === "Decisão da validação") {
                         </div>
                     </div>
                 )}
-
             </div>
         );
     }
 
-
     return (
+
 
         <div className={`tabela-orcamento-page ${!podeEditarPlanilha ? "orcamento-somente-leitura" : ""}`}>
 
-            {avisoPersonalizado && (
-    <div
-        className={`orcamento-toast orcamento-toast-${avisoPersonalizado.tipo}`}
-        role="alert"
-    >
-        <span>{avisoPersonalizado.mensagem}</span>
 
-        <button
-            type="button"
-            aria-label="Fechar aviso"
-            onClick={() => setAvisoPersonalizado(null)}
-        >
-            <FiX />
-        </button>
-    </div>
-)}
+                            {avisoPersonalizado && (
+                    <div
+                        className={`orcamento-toast orcamento-toast-${avisoPersonalizado.tipo}`}
+                        role="alert"
+                        style={{
+                            zIndex: 999999,
+                            boxShadow: "0 12px 30px rgba(0, 0, 0, 0.35)"
+                        }}
+                    >
+                        <span>{avisoPersonalizado.mensagem}</span>
+
+                        <button
+                            type="button"
+                            aria-label="Fechar aviso"
+                            onClick={() => setAvisoPersonalizado(null)}
+                        >
+                            <FiX />
+                        </button>
+                    </div>
+                )}
 
 {confirmacaoPersonalizada && (
     <div className="orcamento-modal-overlay">
@@ -11982,6 +12264,7 @@ if (chave === "Decisão da validação") {
         </div>
     </div>
 )}
+
 
             {renderModalFase()}
 
@@ -12295,28 +12578,32 @@ if (chave === "Decisão da validação") {
         onChange={event => atualizarCampo("cidade", event.target.value)}
     />
     <datalist id="lista-cidades-editor">
-        {cidadesDisponiveis.map(c => (
-            <option key={c.id} value={c.nome} />
-        ))}
-    </datalist>
+    {sugestoesCidades.map(nome => <option key={nome} value={nome} />)}
+</datalist>
+
 </div>
 
 <div className="orcamento-field">
     <label>Bairro</label>
     <input
-        type="text"
-        list="lista-bairros-editor"
-        placeholder="Digite ou escolha o bairro..."
-        value={orcamento.bairro || ""}
-        onChange={event => atualizarCampo("bairro", event.target.value)}
-    />
+    type="text"
+    list="lista-bairros-editor"
+    placeholder="Digite ou escolha o bairro..."
+    value={orcamento.bairro || ""}
+    onChange={event => {
+        const novoBairro = event.target.value;
+        atualizarCampo("bairro", novoBairro);
+        const cidadeEncontrada = mapaBairroParaCidade.get(normalizeText(novoBairro));
+        if (!String(orcamento.cidade || "").trim() && cidadeEncontrada) {
+            atualizarCampo("cidade", cidadeEncontrada);
+        }
+    }}
+/>
+
     <datalist id="lista-bairros-editor">
-        {bairrosDisponiveis
-            .filter(b => !orcamento.cidade || normalizeText(b.cidade_nome) === normalizeText(orcamento.cidade))
-            .map(b => (
-                <option key={b.id} value={b.nome} />
-            ))}
-    </datalist>
+    {sugestoesBairros.map(nome => <option key={nome} value={nome} />)}
+</datalist>
+
 </div>
 
 
@@ -13967,24 +14254,12 @@ if (chave === "Decisão da validação") {
 
                                                                     )
                                                                 }
-
-{/* =================================================
-    LED / METALON
-================================================= */}
-
 <tr className="orcamento-extras-linha">
-
-    <td colSpan={
-    Number(versaoAtual) >= 2
-        ? 31
-        : 28
-}>
-
+    <td colSpan={Number(versaoAtual) >= 2 ? 31 : 28}>
         <div className="orcamento-extras">
-
             {/* LED */}
-
             <div className="orcamento-extra-bloco">
+
 
                 <label className="orcamento-checkbox-label">
 
@@ -14198,16 +14473,11 @@ if (chave === "Decisão da validação") {
 
             </div>
 
-        </div>
-
+               </div>
     </td>
-
 </tr>
-                                                                {/* =================================================
-                                                                    COMPLEMENTOS
-                                                                ================================================= */}
 
-                                                                <tr className="orcamento-complementos-toggle-row">
+<tr className="orcamento-complementos-toggle-row">
 
                                                                     <td colSpan="19">
 
