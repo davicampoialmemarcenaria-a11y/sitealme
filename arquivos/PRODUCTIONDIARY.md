@@ -8,15 +8,19 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 
 ## 2. Datas e Pendências
 
+**08/12/2026** (Terça-feira) - 
+
+- Questões relacionadas a relatórios e dashboard.
+
 **07/12/2026** (Segunda-feira) - Todas as tarefas foram encerradas até 15h30m passível a correções
 
-- Ajustar a função de excluir orçamentos que possuam registros em outras áreas (como memorial descritivo);
+- [x] ~~Ajustar a função de excluir orçamentos que possuam registros em outras áreas (como memorial descritivo);~~
 
-- Completar o cadastro de cidade e bairro, podendo utilizar como cadastro e uso de linhas cadastradas;
+- [x] ~~Completar o cadastro de cidade e bairro, podendo utilizar como cadastro e uso de linhas cadastradas;~~
 
-- Ajustar fases que o card ainda não passou no funil de vendas, e adicionar um gatilho que faça o card andar para a fase seguinte em todas as fases, permitindo sempre jogar para perdidos ou voltar uma fase. (Ocultando as informações na aba de informações preenchidas, mas conseguindo ver das fases que ja foram passadas). Esses gatilhos sendo perguntas de "Sim" ou "Não";
+- [x] ~~Ajustar fases que o card ainda não passou no funil de vendas, e adicionar um gatilho que faça o card andar para a fase seguinte em todas as fases, permitindo sempre jogar para perdidos ou voltar uma fase. (Ocultando as informações na aba de informações preenchidas, mas conseguindo ver das fases que ja foram passadas). Esses gatilhos sendo perguntas de "Sim" ou "Não";~~
 
-- Botão de validação não está aparecendo no formulario da aba de informações preenchidas.
+- [x] ~~Botão de validação não está aparecendo no formulario da aba de informações preenchidas.~~
 
 
 
@@ -25,7 +29,7 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 
 - [x] ~~Trocar o nome do card de "Orçamentos" para "Funil de Vendas" e trocar o nome do card de "Obras" para "Esteira de Produção";~~
 
-- [x] ~~Padronizar o layout das telas de administrador~~;
+- [x] ~~Padronizar o layout das telas de administrador;~~
 
 - [x] ~~Criar aba de concluidos para os cronogramas~~.
 
