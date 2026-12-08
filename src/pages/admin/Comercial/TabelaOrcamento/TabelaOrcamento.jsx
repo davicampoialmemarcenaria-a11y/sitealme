@@ -276,6 +276,17 @@ const CAMPOS_PADRAO_POR_FASE = {
     }
 };
 
+const TRANSICOES_PERMITIDAS = {
+    estruturacao_proposta: ["em_analise", "perdidos"],
+    em_analise: ["envio_proposta", "revisao_proposta", "perdidos"],
+    revisao_proposta: ["em_analise", "perdidos"],
+    envio_proposta: ["alinhamento", "perdidos"],
+    alinhamento: ["fechamento", "perdidos"],
+    fechamento: ["validacao_venda", "perdidos"],
+    validacao_venda: ["ganhos", "revisao_proposta", "perdidos"],
+    ganhos: ["perdidos"],
+    perdidos: ["estruturacao_proposta"]
+};
 
 
 const estaVencido = (dataVencimento, status) => {
