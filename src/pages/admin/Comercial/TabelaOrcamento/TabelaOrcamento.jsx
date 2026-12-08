@@ -8241,8 +8241,15 @@ ${novoCronograma}`;
                 );
 
             if (!itensComDados) {
-               mostrarAviso("Adicione pelo menos um item da base antes de gerar o PDF.");
+                mostrarAviso("Adicione pelo menos um item da base antes de gerar o PDF.");
                 return;
+            }
+
+            if (podeEditarPlanilha) {
+                const salvou = await salvarOrcamento({ silencioso: true });
+                if (!salvou) {
+                    return;
+                }
             }
 
             const doc = new jsPDF({
@@ -8250,6 +8257,7 @@ ${novoCronograma}`;
                 unit: "pt",
                 format: "a4"
             });
+
 
             const pageWidth =
                 doc.internal.pageSize.getWidth();
