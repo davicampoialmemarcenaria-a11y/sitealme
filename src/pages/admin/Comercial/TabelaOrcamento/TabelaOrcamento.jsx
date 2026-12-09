@@ -30,6 +30,9 @@ import logoAlme from "../../../../imgs/logoamarela.png";
 
 import imgCapaPdf from "../../../../imgs/imgcapapdf.png";
 
+import RelatorioOrcamentos from "./RelatorioOrcamentos";
+
+
 import "./TabelaOrcamento.scss";
 
 
@@ -238,6 +241,19 @@ const CHECKLIST_VALIDACAO_VENDA = [
     "Portas de passagem"
 ];
 
+const MOTIVOS_PERDA_ORCAMENTO = [
+    "Sem retorno do cliente",
+    "Cliente não está no momento certo para fechar",
+    "Preço",
+    "Atendimento",
+    "Nosso cliente não fechou com o cliente dele",
+    "Não é uma boa oportunidade",
+    "Falta de follow up",
+    "Relacionamento maior com outra marcenaria",
+    "Prazo"
+];
+
+
 const CAMPOS_PADRAO_POR_FASE = {
     estruturacao_proposta: {
         "Você aprova essa estruturação?": "Não"
@@ -273,6 +289,10 @@ const CAMPOS_PADRAO_POR_FASE = {
     validacao_venda: {
         "Decisão da validação": "Validar",
         "Checklist validado": "Nenhum"
+    },
+        perdidos: {
+        "Motivo da perda": "Nenhum",
+         "Descreva mais sobre o motivo da perda": ""
     }
 };
 
@@ -1237,6 +1257,9 @@ const [textoConfirmacaoExclusao, setTextoConfirmacaoExclusao] = useState("");
         const [pesquisaCliente, setPesquisaCliente] =
     useState("");
 
+    const [abaPrincipalComercial, setAbaPrincipalComercial] = useState("kanban");
+
+
 // Filtro de temperatura no Kanban
 const [filtroTemperatura, setFiltroTemperatura] = useState("");
 const [filtroVencimento, setFiltroVencimento] = useState(""); // "" | "vencidos" | "no_prazo"
@@ -1277,6 +1300,29 @@ const [novoComentarioCard, setNovoComentarioCard] = useState("");
 const [carregandoHistorico, setCarregandoHistorico] = useState(false);
 const [editandoHistoricoId, setEditandoHistoricoId] = useState(null);
 const [dadosEdicaoHistorico, setDadosEdicaoHistorico] = useState({});
+const [fasesCustomizadas, setFasesCustomizadas] = useState([]);
+const [modalGerenciarFases, setModalGerenciarFases] = useState(false);
+const [novaFaseForm, setNovaFaseForm] = useState({
+    titulo: "",
+    descricao: "",
+    posicaoApos: "validacao_venda",
+    fasesOrigem: ["validacao_venda"],
+    campos: [{ label: "", tipo: "sim_nao" }],
+    gatilhos: [{ campo: "", valor: "Sim", destino: "ganhos" }]
+});
+
+const carregarFasesCustomizadas = async () => {
+    const { data } = await supabase
+        .from("orcamento_fases_config")
+        .select("*")
+        .order("created_at", { ascending: true });
+    if (data) setFasesCustomizadas(data);
+};
+
+useEffect(() => {
+    carregarFasesCustomizadas();
+}, []);
+
 
 const carregarCidadesEBairros = async () => {
     const [resCidades, resBairros] = await Promise.all([
@@ -1597,6 +1643,40 @@ const salvarFormularioFasePeloCard = async (faseKey, registroExistenteId = null)
             comentarioAutomatico = "Venda invalidada na Validação da venda. Retornado para revisão.";
         }
     }
+    // 8. PERDIDOS: exige marcar pelo menos um motivo da perda
+    if (faseKey === "perdidos") {
+        const motivoStr = String(dadosEdicaoHistorico["Motivo da perda"] || "").trim();
+        if (!motivoStr || motivoStr === "Nenhum") {
+            mostrarAviso("Selecione pelo menos um motivo da perda.");
+            return;
+        }
+        destaqueVermelho = true;
+    }        // 9. FASES PERSONALIZADAS: executa gatilhos configurados
+    const faseCustomConfig = fasesCustomizadas.find(fc => fc.slug === faseKey);
+    if (faseCustomConfig && Array.isArray(faseCustomConfig.gatilhos)) {
+        for (const gatilho of faseCustomConfig.gatilhos) {
+            if (!gatilho.campo || !gatilho.destino) continue;
+            const resp = String(dadosEdicaoHistorico[gatilho.campo] ?? "").trim();
+            const campoDef = faseCustomConfig.campos_form?.find(
+                c => c.label?.trim() === gatilho.campo
+            );
+
+            if (campoDef?.tipo === "checkbox") {
+                const marcadas = resp && resp !== "Nenhum"
+                    ? resp.split(",").map(item => normalizeText(item))
+                    : [];
+                if (marcadas.includes(normalizeText(gatilho.valor))) {
+                    proximaFase = gatilho.destino;
+                    break;
+                }
+            } else if (resp && normalizeText(resp) === normalizeText(gatilho.valor)) {
+                proximaFase = gatilho.destino;
+                break;
+            }
+        }
+    }
+
+
 
     if (registroExistenteId) {
         const { error } = await supabase
@@ -3405,29 +3485,81 @@ const FASES_ORCAMENTO = [
     },
 ];
 
-const statusLabel = (value) => {
-    const fase = FASES_ORCAMENTO.find(
-        item => item.status === value
-    );
+const fasesCompletas = useMemo(() => {
+    const lista = FASES_ORCAMENTO.map(f => ({ ...f, custom: null }));
 
+    fasesCustomizadas.forEach(fc => {
+        if (lista.some(item => item.status === fc.slug)) return;
+        const novaColuna = {
+            status: fc.slug,
+            titulo: fc.titulo,
+            descricao: fc.descricao || "Fase personalizada",
+            custom: fc
+        };
+        const idxApos = lista.findIndex(item => item.status === fc.posicao_apos);
+        if (idxApos >= 0) {
+            lista.splice(idxApos + 1, 0, novaColuna);
+        } else {
+            const idxGanhos = lista.findIndex(item => item.status === "ganhos");
+            if (idxGanhos >= 0) lista.splice(idxGanhos, 0, novaColuna);
+            else lista.push(novaColuna);
+        }
+    });
+
+    return lista;
+}, [fasesCustomizadas]);
+
+const camposPorFaseCompletos = useMemo(() => {
+    const mapa = { ...CAMPOS_PADRAO_POR_FASE };
+    fasesCustomizadas.forEach(fc => {
+        const camposObj = {};
+        (fc.campos_form || []).forEach(c => {
+            if (c.label?.trim()) {
+                camposObj[c.label.trim()] =
+    c.tipo === "sim_nao"
+        ? "Não"
+        : c.tipo === "checkbox"
+            ? "Nenhum"
+            : "";
+
+
+            }
+        });
+        mapa[fc.slug] = camposObj;
+    });
+    return mapa;
+}, [fasesCustomizadas]);
+
+const transicoesCompletas = useMemo(() => {
+    const mapa = JSON.parse(JSON.stringify(TRANSICOES_PERMITIDAS));
+    fasesCustomizadas.forEach(fc => {
+        const destinosGatilho = (fc.gatilhos || []).map(g => g.destino).filter(Boolean);
+        mapa[fc.slug] = Array.from(new Set([...destinosGatilho, "perdidos"]));
+
+        (fc.fases_origem_permitidas || []).forEach(origem => {
+            if (!mapa[origem]) mapa[origem] = ["perdidos"];
+            if (!mapa[origem].includes(fc.slug)) {
+                mapa[origem].push(fc.slug);
+            }
+        });
+    });
+    return mapa;
+}, [fasesCustomizadas]);
+
+const statusLabel = (value) => {
+    const fase = fasesCompletas.find(item => item.status === value);
     return fase?.titulo || "Estruturação da proposta";
 };
 
 const statusValue = (value) => {
-    const normalizado = normalizeText(value)
-        .replace(/ /g, "_");
-
-    const fase = FASES_ORCAMENTO.find(
+    const normalizado = normalizeText(value).replace(/ /g, "_");
+    const fase = fasesCompletas.find(
         item =>
             item.status === normalizado ||
-            normalizeText(item.titulo)
-                .replace(/ /g, "_") === normalizado
+            normalizeText(item.titulo).replace(/ /g, "_") === normalizado
     );
-
     return fase?.status || "estruturacao_proposta";
 };
-
-
 
 const statusAtualNormalizado = statusValue(orcamento.status);
 
@@ -3436,34 +3568,31 @@ const podeEditarPlanilha =
     statusAtualNormalizado === "estruturacao_proposta" ||
     statusAtualNormalizado === "revisao_proposta";
 
-
-// =====================================================
-// VALIDAR TRANSIÇÃO ENTRE STATUS
-// =====================================================
-
-
-
 const validarTransicaoStatus = (statusAtual, novoStatus) => {
     const atual = statusValue(statusAtual);
     const novo = statusValue(novoStatus);
 
-    if (atual === novo) {
-        return null;
-    }
+    if (atual === novo) return null;
 
-    const permitidas = TRANSICOES_PERMITIDAS[atual] || [];
+    const permitidas = transicoesCompletas[atual] || [];
     if (!permitidas.includes(novo)) {
         const nomesPermitidos = permitidas.map(st => `"${statusLabel(st)}"`).join(" ou ");
         return `De "${statusLabel(atual)}" só é permitido mover para ${nomesPermitidos || "nenhuma fase"}.`;
     }
 
-    // Únicas movimentações manuais permitidas: mandar para "Perdidos" ou reabrir de "Perdidos"
     if (novo === "perdidos" || atual === "perdidos") {
+        return null;
+    }
+
+    // Se a fase de origem não tiver campos no formulário, libera mover direto
+    const camposOrigem = camposPorFaseCompletos[atual] || {};
+    if (Object.keys(camposOrigem).length === 0) {
         return null;
     }
 
     return `Para avançar de "${statusLabel(atual)}", responda o formulário na aba "Informações Preenchidas (Fases)" do card.`;
 };
+
 
 
     /*
@@ -4155,13 +4284,35 @@ const moverOrcamentoKanban = async (idCard, novoStatus) => {
         return;
     }
 
-    await efetivarTransicaoFase({
+        await efetivarTransicaoFase({
         orcamento: cardAtual,
         faseOrigem: statusOrigem,
         faseDestino: statusDestino,
         dadosPreenchidos: {}
     });
+
+    if (statusDestino === "perdidos") {
+        setCardDetalhes({
+            ...cardAtual,
+            status: "perdidos",
+            data_vencimento: obterDataVencimentoPadrao()
+        });
+        setAbaCardDetalhes("historico");
+        setCarregandoHistorico(true);
+
+        const { data } = await supabase
+            .from("orcamento_historico_fases")
+            .select("*")
+            .eq("orcamento_id", cardAtual.id)
+            .order("created_at", { ascending: false });
+
+        setHistoricoCard(data || []);
+        setCarregandoHistorico(false);
+        setEditandoHistoricoId("perdidos");
+        setDadosEdicaoHistorico({ ...camposPorFaseCompletos.perdidos });
+    }
 };
+
 
 
 const efetivarTransicaoFase = async ({
@@ -10738,53 +10889,8 @@ const orcamentosFiltrados = listaOrcamentos.filter(item => {
 
 
 
-const colunasKanban = [
-    {
-        status: "estruturacao_proposta",
-        titulo: "Estruturação da proposta",
-        descricao: "Orçamentos em elaboração"
-    },
-    {
-        status: "em_analise",
-        titulo: "Em análise",
-        descricao: "Aguardando análise da estrutura"
-    },
-    {
-        status: "revisao_proposta",
-        titulo: "Revisão da proposta",
-        descricao: "Ajustes solicitados"
-    },
-    {
-        status: "envio_proposta",
-        titulo: "Envio da proposta",
-        descricao: "Propostas prontas para envio"
-    },
-    {
-        status: "alinhamento",
-        titulo: "Alinhamento",
-        descricao: "Negociação com o cliente"
-    },
-    {
-        status: "fechamento",
-        titulo: "Fechamento",
-        descricao: "Preparação para conclusão"
-    },
-    {
-        status: "validacao_venda",
-        titulo: "Validação da venda",
-        descricao: "Conferência final do orçamento"
-    },
-    {
-        status: "ganhos",
-        titulo: "Ganhos",
-        descricao: "Orçamentos vendidos"
-    },
-    {
-        status: "perdidos",
-        titulo: "Perdidos",
-        descricao: "Orçamentos não convertidos"
-    }
-];
+const colunasKanban = fasesCompletas;
+
 
 const orcamentosPorStatus = colunasKanban.reduce(
     (grupos, coluna) => {
@@ -11109,6 +11215,24 @@ const orcamentosPorStatus = colunasKanban.reduce(
                             <FiRefreshCw />
                             {carregandoLista ? "Atualizando..." : "Atualizar"}
                         </button>
+<button
+    type="button"
+    className="orcamento-lista-refresh"
+    onClick={() => {
+        setNovaFaseForm({
+            titulo: "",
+            descricao: "",
+            posicaoApos: "validacao_venda",
+            fasesOrigem: ["validacao_venda"],
+            campos: [{ label: "", tipo: "sim_nao" }],
+            gatilhos: [{ campo: "", valor: "Sim", destino: "ganhos" }]
+        });
+        setModalGerenciarFases(true);
+    }}
+>
+    <FiPlus />
+    Gerenciar fases
+</button>
 
                         <button
                             type="button"
@@ -11120,6 +11244,34 @@ const orcamentosPorStatus = colunasKanban.reduce(
                         </button>
                     </div>
                 </div>
+
+                                <div style={{ display: "flex", gap: "10px", marginBottom: "18px" }}>
+                    <button
+                        type="button"
+                        className={abaPrincipalComercial === "kanban" ? "orcamento-salvar" : "orcamento-lista-refresh"}
+                        onClick={() => setAbaPrincipalComercial("kanban")}
+                    >
+                        Kanban de Orçamentos
+                    </button>
+                    <button
+                        type="button"
+                        className={abaPrincipalComercial === "relatorios" ? "orcamento-salvar" : "orcamento-lista-refresh"}
+                        onClick={() => setAbaPrincipalComercial("relatorios")}
+                    >
+                        Relatório & Dashboards
+                    </button>
+                </div>
+
+                {abaPrincipalComercial === "relatorios" ? (
+                    <RelatorioOrcamentos
+                        listaOrcamentos={listaOrcamentos}
+                        fasesCompletas={fasesCompletas}
+                        usuariosResponsaveis={usuariosResponsaveis}
+                        statusLabel={statusLabel}
+                        statusValue={statusValue}
+                    />
+                ) : (
+                    <>
 
                 <div className="orcamento-lista-resumo-grid">
                     <div className="orcamento-lista-resumo-card">
@@ -11614,6 +11766,9 @@ const orcamentosPorStatus = colunasKanban.reduce(
     
 )}
 </section>
+</>
+                )}
+
                 {modalNovoOrcamentoAberto && (
                     <div className="orcamento-modal-overlay">
                         <div className="orcamento-modal" style={{ maxWidth: "720px", width: "95%", maxHeight: "90vh", overflowY: "auto" }}>
@@ -11721,6 +11876,403 @@ const orcamentosPorStatus = colunasKanban.reduce(
                 )}
 
                 {renderModalFase()}
+{modalGerenciarFases && (
+    <div className="orcamento-modal-overlay" style={{ zIndex: 10000 }}>
+        <div className="orcamento-modal" style={{ maxWidth: "740px", width: "95%", maxHeight: "90vh", overflowY: "auto" }}>
+            <div className="orcamento-modal-header">
+                <h3>Gerenciar Fases do Pipeline</h3>
+                <button type="button" className="orcamento-modal-fechar" onClick={() => setModalGerenciarFases(false)}>
+                    <FiX />
+                </button>
+            </div>
+
+            {fasesCustomizadas.length > 0 && (
+                <div style={{ marginBottom: "18px", padding: "12px", background: "#faf7f2", borderRadius: "8px", border: "1px solid #e7ded6" }}>
+                    <strong style={{ display: "block", fontSize: "12px", color: "#4b2108", marginBottom: "8px" }}>
+                        Fases personalizadas criadas:
+                    </strong>
+                    {fasesCustomizadas.map(fc => (
+                        <div key={fc.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 0", borderBottom: "1px solid #eee" }}>
+                            <span style={{ fontSize: "13px" }}>
+                                <strong>{fc.titulo}</strong> <small style={{ color: "#766a61" }}>(após "{statusLabel(fc.posicao_apos)}")</small>
+                            </span>
+                            <button
+                                type="button"
+                                className="orcamento-lista-excluir"
+                                title="Excluir fase personalizada"
+                                onClick={async () => {
+                                    if (!window.confirm(`Excluir a fase "${fc.titulo}"?`)) return;
+                                    await supabase.from("orcamento_fases_config").delete().eq("id", fc.id);
+                                    await carregarFasesCustomizadas();
+                                    mostrarAviso(`Fase "${fc.titulo}" removida.`, "sucesso");
+                                }}
+                            >
+                                <FiTrash2 />
+                            </button>
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            <form
+                onSubmit={async e => {
+                    e.preventDefault();
+                    const tituloLimpo = novaFaseForm.titulo.trim();
+                    if (!tituloLimpo) {
+                        mostrarAviso("Informe o nome da nova fase.");
+                        return;
+                    }
+                    const slug = normalizeText(tituloLimpo).replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+                    if (fasesCompletas.some(f => f.status === slug)) {
+                        mostrarAviso("Já existe uma fase com esse nome.");
+                        return;
+                    }
+
+                    const camposValidos = novaFaseForm.campos.filter(c => c.label.trim());
+                    const gatilhosValidos = novaFaseForm.gatilhos.filter(g => g.campo.trim() && g.destino);
+
+                    const { error } = await supabase.from("orcamento_fases_config").insert({
+                        slug,
+                        titulo: tituloLimpo,
+                        descricao: novaFaseForm.descricao.trim() || "Fase personalizada",
+                        posicao_apos: novaFaseForm.posicaoApos,
+                        fases_origem_permitidas: novaFaseForm.fasesOrigem,
+                        campos_form: camposValidos,
+                        gatilhos: gatilhosValidos
+                    });
+
+                    if (error) {
+                        mostrarAviso(error.message || "Erro ao criar nova fase.");
+                        return;
+                    }
+
+                    await carregarFasesCustomizadas();
+                    setModalGerenciarFases(false);
+                    mostrarAviso(`Fase "${tituloLimpo}" criada com sucesso!`, "sucesso");
+                }}
+                className="orcamento-fase-form"
+            >
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                    <div>
+                        <label>Nome da nova fase *</label>
+                        <input
+                            type="text"
+                            required
+                            placeholder="Ex: Conferência Técnica"
+                            value={novaFaseForm.titulo}
+                            onChange={e => setNovaFaseForm(p => ({ ...p, titulo: e.target.value }))}
+                        />
+                    </div>
+                    <div>
+                        <label>Posição: inserir coluna logo após *</label>
+                        <select
+                            value={novaFaseForm.posicaoApos}
+                            onChange={e => setNovaFaseForm(p => ({ ...p, posicaoApos: e.target.value }))}
+                        >
+                            {fasesCompletas.filter(f => f.status !== "perdidos").map(f => (
+                                <option key={f.status} value={f.status}>
+                                    Após "{f.titulo}"
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                </div>
+
+                <label>Descrição curta da coluna</label>
+                <input
+                    type="text"
+                    placeholder="Ex: Validação técnica antes da aprovação"
+                    value={novaFaseForm.descricao}
+                    onChange={e => setNovaFaseForm(p => ({ ...p, descricao: e.target.value }))}
+                />
+                <label style={{ marginTop: "8px" }}>De quais fases os cards podem entrar aqui?</label>
+                <div className="orcamento-checklist-validacao">
+                    {fasesCompletas.filter(f => f.status !== "perdidos").map(f => (
+                        <label key={f.status}>
+                            <input
+                                type="checkbox"
+                                checked={novaFaseForm.fasesOrigem.includes(f.status)}
+                                onChange={e => {
+                                    const lista = e.target.checked
+                                        ? [...novaFaseForm.fasesOrigem, f.status]
+                                        : novaFaseForm.fasesOrigem.filter(s => s !== f.status);
+                                    setNovaFaseForm(p => ({ ...p, fasesOrigem: lista }));
+                                }}
+                            />
+                            <span>{f.titulo}</span>
+                        </label>
+                    ))}
+                </div>
+
+                <div style={{ marginTop: "12px", padding: "12px", background: "#fcfaf8", borderRadius: "8px", border: "1px solid #e7ded6" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                        <strong>Campos para preencher na fase</strong>
+                        <button
+    type="button"
+    onClick={() => setNovaFaseForm(p => ({ ...p, campos: [...p.campos, { label: "", tipo: "sim_nao" }] }))}
+    style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "6px",
+        padding: "6px 12px",
+        borderRadius: "6px",
+        border: "1px solid #d48821",
+        background: "#fff",
+        color: "#4b2108",
+        fontSize: "12px",
+        fontWeight: 700,
+        cursor: "pointer",
+        whiteSpace: "nowrap",
+        width: "auto"
+    }}
+>
+    <FiPlus />
+    <span>Adicionar campo</span>
+</button>
+
+                    </div>
+                   {novaFaseForm.campos.map((campo, idx) => (
+    <div
+        key={idx}
+        style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "6px",
+            marginBottom: "10px",
+            paddingBottom: "8px",
+            borderBottom: "1px dashed #e5e7eb"
+        }}
+    >
+        <div style={{ display: "flex", gap: "8px" }}>
+            <input
+                type="text"
+                placeholder="Pergunta ou nome do campo..."
+                value={campo.label}
+                onChange={e => {
+                    const copia = [...novaFaseForm.campos];
+                    copia[idx].label = e.target.value;
+                    setNovaFaseForm(p => ({ ...p, campos: copia }));
+                }}
+                style={{ flex: 1 }}
+            />
+            <select
+                value={campo.tipo}
+                onChange={e => {
+                    const copia = [...novaFaseForm.campos];
+                    copia[idx].tipo = e.target.value;
+                    if (e.target.value === "checkbox" && !copia[idx].opcoesTexto) {
+                        copia[idx].opcoesTexto = "";
+                    }
+                    setNovaFaseForm(p => ({ ...p, campos: copia }));
+                }}
+                style={{ width: "145px" }}
+            >
+                <option value="sim_nao">Sim / Não</option>
+                <option value="checkbox">Checkbox</option>
+                <option value="texto">Texto</option>
+                <option value="data">Data</option>
+            </select>
+            <button
+                type="button"
+                className="orcamento-lista-excluir"
+                onClick={() =>
+                    setNovaFaseForm(p => ({
+                        ...p,
+                        campos: p.campos.filter((_, i) => i !== idx)
+                    }))
+                }
+            >
+                <FiTrash2 />
+            </button>
+        </div>
+
+        {campo.tipo === "checkbox" && (
+            <input
+                type="text"
+                placeholder="Opções do checkbox separadas por vírgula (ex: Aprovado, Pendente, Reprovado)"
+                value={campo.opcoesTexto || ""}
+                onChange={e => {
+                    const copia = [...novaFaseForm.campos];
+                    copia[idx].opcoesTexto = e.target.value;
+                    copia[idx].opcoes = e.target.value
+                        .split(",")
+                        .map(op => op.trim())
+                        .filter(Boolean);
+                    setNovaFaseForm(p => ({ ...p, campos: copia }));
+                }}
+                style={{ fontSize: "12px", background: "#fff" }}
+            />
+        )}
+    </div>
+))}
+
+                </div>
+
+                <div style={{ marginTop: "12px", padding: "12px", background: "#fcfaf8", borderRadius: "8px", border: "1px solid #e7ded6" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                        <strong>Gatilhos de movimentação automática</strong>
+                        <button
+    type="button"
+    onClick={() => setNovaFaseForm(p => ({ ...p, gatilhos: [...p.gatilhos, { campo: "", valor: "Sim", destino: "ganhos" }] }))}
+    style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "6px",
+        padding: "6px 12px",
+        borderRadius: "6px",
+        border: "1px solid #d48821",
+        background: "#fff",
+        color: "#4b2108",
+        fontSize: "12px",
+        fontWeight: 700,
+        cursor: "pointer",
+        whiteSpace: "nowrap",
+        width: "auto"
+    }}
+>
+    <FiPlus />
+    <span>Adicionar gatilho</span>
+</button>
+
+                    </div>
+                   {novaFaseForm.gatilhos.map((gatilho, idx) => {
+    const campoSelecionado = novaFaseForm.campos.find(
+        c => c.label.trim() === gatilho.campo
+    );
+    const ehSimNao = !campoSelecionado || campoSelecionado.tipo === "sim_nao";
+    const ehCheckbox = campoSelecionado?.tipo === "checkbox";
+    const opcoesCheckbox = Array.isArray(campoSelecionado?.opcoes) ? campoSelecionado.opcoes : [];
+    const ehData = campoSelecionado?.tipo === "data";
+
+    return (
+        <div
+            key={idx}
+            style={{
+                display: "grid",
+                gridTemplateColumns: "1.3fr 1.1fr 1.2fr auto",
+                gap: "6px",
+                marginBottom: "8px",
+                alignItems: "center"
+            }}
+        >
+            <select
+                value={gatilho.campo}
+                onChange={e => {
+                    const novoCampoLabel = e.target.value;
+                    const defCampo = novaFaseForm.campos.find(
+                        c => c.label.trim() === novoCampoLabel
+                    );
+                    const copia = [...novaFaseForm.gatilhos];
+                    copia[idx].campo = novoCampoLabel;
+
+                    if (defCampo?.tipo === "sim_nao") {
+                        copia[idx].valor = "Sim";
+                    } else if (defCampo?.tipo === "checkbox") {
+                        copia[idx].valor = defCampo.opcoes?.[0] || "";
+                    } else {
+                        copia[idx].valor = "";
+                    }
+
+                    setNovaFaseForm(p => ({ ...p, gatilhos: copia }));
+                }}
+            >
+                <option value="">Se o campo...</option>
+                {novaFaseForm.campos
+                    .filter(c => c.label.trim())
+                    .map(c => (
+                        <option key={c.label} value={c.label.trim()}>
+                            {c.label.trim()}
+                        </option>
+                    ))}
+            </select>
+
+            {ehSimNao ? (
+                <select
+                    value={gatilho.valor || "Sim"}
+                    onChange={e => {
+                        const copia = [...novaFaseForm.gatilhos];
+                        copia[idx].valor = e.target.value;
+                        setNovaFaseForm(p => ({ ...p, gatilhos: copia }));
+                    }}
+                >
+                    <option value="Sim">For igual a: Sim</option>
+                    <option value="Não">For igual a: Não</option>
+                </select>
+            ) : ehCheckbox ? (
+                <select
+                    value={gatilho.valor || ""}
+                    onChange={e => {
+                        const copia = [...novaFaseForm.gatilhos];
+                        copia[idx].valor = e.target.value;
+                        setNovaFaseForm(p => ({ ...p, gatilhos: copia }));
+                    }}
+                >
+                    <option value="">Se marcar...</option>
+                    {opcoesCheckbox.map(op => (
+                        <option key={op} value={op}>
+                            Se marcar: {op}
+                        </option>
+                    ))}
+                </select>
+            ) : (
+                <input
+                    type={ehData ? "date" : "text"}
+                    placeholder="For igual a..."
+                    value={gatilho.valor}
+                    onChange={e => {
+                        const copia = [...novaFaseForm.gatilhos];
+                        copia[idx].valor = e.target.value;
+                        setNovaFaseForm(p => ({ ...p, gatilhos: copia }));
+                    }}
+                />
+            )}
+
+            <select
+                value={gatilho.destino}
+                onChange={e => {
+                    const copia = [...novaFaseForm.gatilhos];
+                    copia[idx].destino = e.target.value;
+                    setNovaFaseForm(p => ({ ...p, gatilhos: copia }));
+                }}
+            >
+                {fasesCompletas.map(f => (
+                    <option key={f.status} value={f.status}>
+                        Vai para: {f.titulo}
+                    </option>
+                ))}
+            </select>
+
+            <button
+                type="button"
+                className="orcamento-lista-excluir"
+                onClick={() =>
+                    setNovaFaseForm(p => ({
+                        ...p,
+                        gatilhos: p.gatilhos.filter((_, i) => i !== idx)
+                    }))
+                }
+            >
+                <FiTrash2 />
+            </button>
+        </div>
+    );
+})}
+
+
+                </div>
+
+                <div className="orcamento-modal-acoes" style={{ marginTop: "16px" }}>
+                    <button type="button" className="orcamento-modal-cancelar" onClick={() => setModalGerenciarFases(false)}>
+                        Cancelar
+                    </button>
+                    <button type="submit" className="orcamento-modal-confirmar">
+                        Criar Fase
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+)}
 
                 {cardDetalhes && (
 
@@ -11946,10 +12498,14 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                                         <div className="orcamento-fase-form">
                                                            {Object.keys({ ...camposPadrao, ...dadosEdicaoHistorico }).map(chave => {
 
+                                                            const faseCustomConfig = fasesCustomizadas.find(fc => fc.slug === faseKey);
+const campoCustomDef = faseCustomConfig?.campos_form?.find(c => c.label?.trim() === chave);
+
                                                                 const valorAtual = String(dadosEdicaoHistorico[chave] ?? "");
                                                                 const atualizarCampoEdicao = novoValor =>
                                                                     setDadosEdicaoHistorico(prev => ({ ...prev, [chave]: novoValor }));
 if (
+     campoCustomDef?.tipo === "sim_nao" ||
     chave === "Você aprova essa estruturação?" ||
     chave === "Você aprova a estrutura do orçamento?" ||
     chave === "Você aprova as alterações e revisões feitas no orçamento?" ||
@@ -12031,7 +12587,63 @@ if (chave === "Decisão da validação") {
                                                                         </div>
                                                                     );
                                                                 }
-                                                                const ehData = chave.toLowerCase().includes("data") || chave.toLowerCase().includes("previsão");
+                                                                if (chave === "Motivo da perda") {
+    const selecionados = valorAtual && valorAtual !== "Nenhum" ? valorAtual.split(",").map(s => s.trim()) : [];
+    return (
+        <div key={chave}>
+            <label style={{ display: "block", marginBottom: "6px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+            <div className="orcamento-checklist-validacao">
+                {MOTIVOS_PERDA_ORCAMENTO.map(motivo => (
+                    <label key={motivo}>
+                        <input
+                            type="checkbox"
+                            checked={selecionados.includes(motivo)}
+                            onChange={e => {
+                                const novaLista = e.target.checked
+                                    ? [...selecionados, motivo]
+                                    : selecionados.filter(i => i !== motivo);
+                                atualizarCampoEdicao(novaLista.length ? novaLista.join(", ") : "Nenhum");
+                            }}
+                        />
+                        <span>{motivo}</span>
+                    </label>
+                ))}
+            </div>
+        </div>
+    );
+}
+if (campoCustomDef?.tipo === "checkbox") {
+    const opcoesLista = Array.isArray(campoCustomDef.opcoes) ? campoCustomDef.opcoes : [];
+    const selecionados = valorAtual && valorAtual !== "Nenhum" ? valorAtual.split(",").map(s => s.trim()) : [];
+    return (
+        <div key={chave}>
+            <label style={{ display: "block", marginBottom: "6px", fontSize: "12px", fontWeight: 700, color: "#765c4a" }}>{chave}</label>
+            <div className="orcamento-checklist-validacao">
+                {opcoesLista.map(opcaoItem => (
+                    <label key={opcaoItem}>
+                        <input
+                            type="checkbox"
+                            checked={selecionados.includes(opcaoItem)}
+                            onChange={e => {
+                                const novaLista = e.target.checked
+                                    ? [...selecionados, opcaoItem]
+                                    : selecionados.filter(i => i !== opcaoItem);
+                                atualizarCampoEdicao(novaLista.length ? novaLista.join(", ") : "Nenhum");
+                            }}
+                        />
+                        <span>{opcaoItem}</span>
+                    </label>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+                                                                const ehData =
+    campoCustomDef?.tipo === "data" ||
+    chave.toLowerCase().includes("data") ||
+    chave.toLowerCase().includes("previsão");
+
                                                                 const ehTextoLongo = valorAtual.length > 60 || /revisado|observa|detalhes|motivo/i.test(chave);
 
                                                                 return (

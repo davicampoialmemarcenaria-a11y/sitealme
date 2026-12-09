@@ -8,9 +8,17 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 
 ## 2. Datas e Pendências
 
-**08/12/2026** (Terça-feira) - 
+**09/12/2026** (Quarta-feira) - As tarefas que foram encerradas, foram terminadas até 12:13
 
-- Questões relacionadas a relatórios e dashboard.
+- [x] ~~Adição de aba de dashboard e relatórios com a exportação de planilhas;~~
+
+- [x] ~~Implementação de campo na fase "Perdidos";~~
+
+- [x] ~~Adição de gerenciamento de fases.~~
+
+**08/12/2026** (Terça-feira) - As tarefas foram somente revisadas
+
+- [x] ~~Questões relacionadas a relatórios e dashboard.~~
 
 **07/12/2026** (Segunda-feira) - Todas as tarefas foram encerradas até 15h30m passível a correções
 
