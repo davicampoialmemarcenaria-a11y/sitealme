@@ -13,6 +13,8 @@ export default function Login() {
     const [usuario, setUsuario] = useState("");
     const [senha, setSenha] = useState("");
     const [loading, setLoading] = useState(false);
+    const [modalAmbienteAberto, setModalAmbienteAberto] = useState(false);
+
 
     async function entrar(e) {
 
@@ -136,51 +138,44 @@ export default function Login() {
             const tipo = rolePerfil?.nome;
 
 
-            // =================================================
-            // 5. LOGIN REALIZADO
-            // =================================================
+// =================================================
+// 5. LOGIN REALIZADO
+// =================================================
 
-            toast.success(
-                "Login realizado."
-            );
+toast.success("Login realizado.");
 
+const rolesComEscolha = [
+    "Administrativo Geral",
+    "producao",
+    "comercial",
+    "financeiro"
+];
 
-            setTimeout(() => {
+if (rolesComEscolha.includes(tipo)) {
+    setModalAmbienteAberto(true);
+    return;
+}
 
-                switch (tipo) {
+setTimeout(() => {
+    switch (tipo) {
+        case "comercial":
+        case "Agregado":
+            navigate("/admin");
+            break;
 
-                    case "Administrativo Geral":
-                    case "comercial":
-                    case "producao":
-                    case "financeiro":
-                    case "Agregado":
+        case "homologado":
+            navigate("/homologados");
+            break;
 
-                        navigate("/admin");
+        case "parceiro":
+            navigate("/parceiros");
+            break;
 
-                        break;
+        default:
+            navigate("/");
+    }
+}, 700);
 
-
-                    case "homologado":
-
-                        navigate("/homologados");
-
-                        break;
-
-
-                    case "parceiro":
-
-                        navigate("/parceiros");
-
-                        break;
-
-
-                    default:
-
-                        navigate("/");
-
-                }
-
-            }, 700);
 
 
         } catch (err) {
@@ -284,6 +279,44 @@ export default function Login() {
                 </div>
 
             </section>
+
+{modalAmbienteAberto && (
+    <div className="login-modal-overlay">
+        <div className="login-modal">
+            <h2>Escolha o ambiente de trabalho</h2>
+            <p>Selecione para qual sistema você deseja ir agora:</p>
+
+            <div className="login-modal__opcoes">
+                <button
+                    type="button"
+                    className="login-modal__btn"
+                    onClick={() => navigate("/admin")}
+                >
+                    <strong>ALME MARCENARIA</strong>
+                    <span>Gestão geral e módulos atuais do CRM</span>
+                </button>
+
+                <button
+                    type="button"
+                    className="login-modal__btn"
+                    onClick={() => navigate("/alme-project")}
+                >
+                    <strong>ALME PROJECT</strong>
+                    <span>Ambiente dedicado à gestão de projetos</span>
+                </button>
+
+                <button
+                    type="button"
+                    className="login-modal__btn"
+                    onClick={() => navigate("/alme-factory")}
+                >
+                    <strong>ALME FACTORY</strong>
+                    <span>Ambiente dedicado à fábrica e produção</span>
+                </button>
+            </div>
+        </div>
+    </div>
+)}
 
 
             <Footer />

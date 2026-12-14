@@ -26,6 +26,9 @@ import { jsPDF } from "jspdf";
 
 import { supabase } from "../../../../services/supabase";
 
+import { useAuth } from "../../../../contexts/AuthContext";
+
+
 import logoAlme from "../../../../imgs/logoamarela.png";
 
 import imgCapaPdf from "../../../../imgs/imgcapapdf.png";
@@ -1315,7 +1318,9 @@ export default function TabelaOrcamento() {
     const [carregandoLista, setCarregandoLista] =
         useState(false);
 
-        
+            const { role } = useAuth();
+    const isAdminGeral = role === "Administrativo Geral";
+
 
         // =====================================================
 // ARRASTE DO KANBAN
@@ -11285,24 +11290,27 @@ const orcamentosPorStatus = colunasKanban.reduce(
                             <FiRefreshCw />
                             {carregandoLista ? "Atualizando..." : "Atualizar"}
                         </button>
-<button
-    type="button"
-    className="orcamento-lista-refresh"
-    onClick={() => {
-        setNovaFaseForm({
-            titulo: "",
-            descricao: "",
-            posicaoApos: "validacao_venda",
-            fasesOrigem: ["validacao_venda"],
-            campos: [{ label: "", tipo: "sim_nao" }],
-            gatilhos: [{ campo: "", valor: "Sim", destino: "ganhos" }]
-        });
-        setModalGerenciarFases(true);
-    }}
->
-    <FiPlus />
-    Gerenciar fases
-</button>
+{isAdminGeral && (
+    <button
+        type="button"
+        className="orcamento-lista-refresh"
+        onClick={() => {
+            setNovaFaseForm({
+                titulo: "",
+                descricao: "",
+                posicaoApos: "validacao_venda",
+                fasesOrigem: ["validacao_venda"],
+                campos: [{ label: "", tipo: "sim_nao" }],
+                gatilhos: [{ campo: "", valor: "Sim", destino: "ganhos" }]
+            });
+            setModalGerenciarFases(true);
+        }}
+    >
+        <FiPlus />
+        Gerenciar fases
+    </button>
+)}
+
 
                         <button
                             type="button"

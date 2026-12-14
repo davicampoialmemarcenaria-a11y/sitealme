@@ -113,6 +113,39 @@ import Memorialprod
     from "../pages/admin/Producao/Memorialprod/Memorialprod";
 
 
+
+
+import AlmeProjectLayout
+    from "../pages/admin/Layout/AlmeProjectLayout";
+
+import AlmeFactoryLayout
+    from "../pages/admin/Layout/AlmeFactoryLayout";
+
+import AlmeProjectHome
+    from "../pages/alme-project/AlmeProjectHome";
+
+import AlmeFactoryHome
+    from "../pages/alme-factory/AlmeFactoryHome";
+
+import ComercialProject
+    from "../pages/Project/Comercialproject/Comercialproject";
+
+import ProducaoProject
+    from "../pages/Project/Producaoproject/Producaoproject";
+
+import FinanceiroProject
+    from "../pages/Project/Financeiroproject/Financeiroproject";
+
+
+    import ComercialFactory
+    from "../pages/Factory/Comercialfactory/Comercialfactory";
+
+import ProducaoFactory
+    from "../pages/Factory/Producaofactory/Producaofactory";
+
+import FinanceiroFactory
+    from "../pages/Factory/Financeirofactory/Financeirofactory";
+
 /*
 =====================================================
 INFORMAÇÕES FINANCEIRAS DA PRODUÇÃO
@@ -849,6 +882,119 @@ export default function Router() {
                     />
 
 
+                </Route>
+
+
+
+
+                {/* =================================================
+                    ALME FACTORY (TELA 3)
+                ================================================= */}
+
+                <Route
+                    path="/alme-factory"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={[
+                                "Administrativo Geral",
+                                "comercial",
+                                "producao",
+                                "financeiro",
+                                "Agregado"
+                            ]}
+                        >
+                            <AlmeFactoryLayout />
+                        </ProtectedRoute>
+                    }
+                >
+                    <Route
+                        index
+                        element={
+                            <AlmeFactoryHome />
+                        }
+                    />
+                </Route>
+
+                {/* =================================================
+                    ALME PROJECT (TELA 2)
+                ================================================= */}
+
+                <Route
+                    path="/alme-project"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={[
+                                "Administrativo Geral",
+                                "comercial",
+                                "producao",
+                                "financeiro",
+                                "Agregado"
+                            ]}
+                        >
+                            <AlmeProjectLayout />
+                        </ProtectedRoute>
+                    }
+                >
+                    <Route
+                        index
+                        element={<AlmeProjectHome />}
+                    />
+
+                    <Route
+                        path="comercial"
+                        element={<ComercialProject />}
+                    />
+
+                    <Route
+                        path="producao"
+                        element={<ProducaoProject />}
+                    />
+
+                    <Route
+                        path="financeiro"
+                        element={<FinanceiroProject />}
+                    />
+                </Route>
+
+                {/* =================================================
+                    ALME FACTORY (TELA 3)
+                ================================================= */}
+
+                <Route
+                    path="/alme-factory"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={[
+                                "Administrativo Geral",
+                                "comercial",
+                                "producao",
+                                "financeiro",
+                                "Agregado"
+                            ]}
+                        >
+                            <AlmeFactoryLayout />
+                        </ProtectedRoute>
+                    }
+                >
+                    <Route
+                        index
+                        element={<AlmeFactoryHome />}
+                    />
+
+                    <Route
+                        path="comercial"
+                        element={<ComercialFactory />}
+                    />
+
+                    <Route
+                        path="producao"
+                        element={<ProducaoFactory />}
+                    />
+
+                    <Route
+                        path="financeiro"
+                        element={<FinanceiroFactory />}
+                    />
                 </Route>
 
 

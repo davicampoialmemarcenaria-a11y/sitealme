@@ -8,6 +8,14 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 
 ## 2. Datas e Pendências
 
+**14/12/2026** (Segunda-feira) -
+
+- Novas duas telas de administrador e opção de entrar nas duas;
+
+- [x] ~~Ajustes em gerenciamento de fases para as fases padrão;~~
+
+- [x] ~~Abrir o formulário que é necessário preencher para avançar a fase.
+
 **09/12/2026** (Quarta-feira) - As tarefas que foram encerradas, foram terminadas até 12:13
 
 - [x] ~~Adição de aba de dashboard e relatórios com a exportação de planilhas;~~

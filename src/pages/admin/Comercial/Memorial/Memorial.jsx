@@ -7,6 +7,12 @@ import logoAlme from "../../../../imgs/logoamarela.png";
 import "./Memorial.scss";
 
 const STATUSES = ["Em alinhamento", "Concluído pelo vendedor", "Analisado pelo coordenador", "Aprovado pelo coordenador"];
+const FASES_PERMITIDAS_MEMORIAL = [
+  "fechamento",
+  "validacao_venda",
+  "ganhos"
+];
+
 const EMPTY = { descricao_comercial: "", descricao_coordenador: "", fotos_comercial: [], fotos_coordenador: [] };
 const isAdmin = role => role === "Administrativo Geral";
 const errText = error => error?.message || "Não foi possível concluir a operação.";
@@ -124,7 +130,7 @@ export default function Memorial() {
     setLoading(true); setErro("");
        let quoteQuery = supabase.from("orcamentos")
       .select("id,nome,codigo,cliente,status,assistente_responsavel_id,vendedor_responsavel_id")
-      .eq("status", "ganhos");
+      .in("status", FASES_PERMITIDAS_MEMORIAL);
     if (!admin) {
       quoteQuery = userId
         ? quoteQuery.or("vendedor_responsavel_id.eq." + userId + ",assistente_responsavel_id.eq." + userId)
@@ -222,10 +228,11 @@ const carregarMemorial = async (memorial, versionId = null) => {
       supabase.from("orcamentos").select("*").eq("id", quote.id).single(),
       supabase.from("orcamento_versoes").select("*").eq("orcamento_id", quote.id)
     ]);
-        if (quoteResult.error) return setErro(errText(quoteResult.error));
-    if (String(quoteResult.data.status || "").toLowerCase() !== "ganhos") {
-      return setErro("O memorial só pode ser criado a partir de um orçamento na fase Ganhos.");
+           if (quoteResult.error) return setErro(errText(quoteResult.error));
+    if (!FASES_PERMITIDAS_MEMORIAL.includes(String(quoteResult.data.status || "").toLowerCase())) {
+      return setErro("O memorial só pode ser criado a partir de um orçamento na fase Fechamento ou posterior.");
     }
+
 
     if (versionsResult.error) return setErro(errText(versionsResult.error));
     const currentQuoteVersion = quoteLatestVersion(versionsResult.data);
