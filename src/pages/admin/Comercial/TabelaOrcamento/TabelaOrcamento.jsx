@@ -1739,9 +1739,11 @@ const salvarFormularioFasePeloCard = async (faseKey, registroExistenteId = null)
         destaqueVermelho = true;
     }
 
-    // Executa os gatilhos configurados na fase (tanto padrão editadas quanto novas)
+       // Executa os gatilhos APENAS se estiver salvando a fase atual do card
+    const ehFaseAtualDoCard = faseKey === statusValue(cardDetalhes.status);
     const faseConfigAtual = fasesCustomizadas.find(fc => fc.slug === faseKey);
-    if (faseConfigAtual && Array.isArray(faseConfigAtual.gatilhos)) {
+    if (ehFaseAtualDoCard && faseConfigAtual && Array.isArray(faseConfigAtual.gatilhos)) {
+
         for (const gatilho of faseConfigAtual.gatilhos) {
             if (!gatilho.campo || !gatilho.destino) continue;
             const resp = String(dadosEdicaoHistorico[gatilho.campo] ?? "").trim();
@@ -12656,10 +12658,23 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                                 if (b.ultimaAtualizacao === 0) return -1;
                                                 return b.ultimaAtualizacao - a.ultimaAtualizacao;
                                             })
-                                            .map(({ faseKey, camposPadrao, faseTitulo, registroSalvo }) => {
-                                                const ehFaseAtual = faseKey === statusAtualCard;
-                                                const estaEditando = ehFaseAtual && editandoHistoricoId === faseKey;
+                                             .map(({ faseKey, camposPadrao, faseTitulo, registroSalvo }) => {
                                                 const dadosAtuais = registroSalvo?.dados_preenchidos || {};
+                                                const ehFaseAtual = faseKey === statusAtualCard;
+                                                const faseCustomConfig = fasesCustomizadas.find(fc => fc.slug === faseKey);
+                                                const camposGatilhoSet = new Set(
+                                                    (faseCustomConfig?.gatilhos || [])
+                                                        .map(g => g.campo?.trim())
+                                                        .filter(Boolean)
+                                                );
+
+                                                const todasChavesFase = Object.keys({ ...camposPadrao, ...dadosAtuais });
+                                                const chavesEditaveisFase = ehFaseAtual
+                                                    ? todasChavesFase
+                                                    : todasChavesFase.filter(chave => !camposGatilhoSet.has(chave));
+
+                                                const podeEditarFase = ehFaseAtual || (Boolean(registroSalvo) && chavesEditaveisFase.length > 0);
+                                                const estaEditando = editandoHistoricoId === faseKey;
 
                                                 return (
                                                     <div key={faseKey} className="orcamento-historico-item">
@@ -12677,7 +12692,7 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                                                 ) : (
                                                                     <span style={{ color: "#9ca3af", fontSize: "12px" }}>Não preenchido</span>
                                                                 )}
-                                                                {ehFaseAtual && !estaEditando && (
+                                                                {podeEditarFase && !estaEditando && (
                                                                     <button
                                                                         type="button"
                                                                         className="orcamento-lista-editar"
@@ -12696,7 +12711,10 @@ const orcamentosPorStatus = colunasKanban.reduce(
                                                         </div>
                                                     {estaEditando ? (
                                                         <div className="orcamento-fase-form">
-                                                           {Object.keys({ ...camposPadrao, ...dadosEdicaoHistorico }).map(chave => {
+                                                           {Object.keys({ ...camposPadrao, ...dadosEdicaoHistorico })
+                                                               .filter(chave => ehFaseAtual || !camposGatilhoSet.has(chave))
+                                                               .map(chave => {
+
 
                                                             const faseCustomConfig = fasesCustomizadas.find(fc => fc.slug === faseKey);
 const campoCustomDef = faseCustomConfig?.campos_form?.find(c => c.label?.trim() === chave);

@@ -26,21 +26,50 @@ FORMULÁRIO INICIAL
 =====================================================
 */
 
+const ABAS_POR_AMBIENTE = [
+    {
+        grupo: "ALME MARCENARIA (Admin Padrão)",
+        abas: [
+            { id: "admin_dashboard", label: "Dashboard" },
+            { id: "admin_comercial", label: "Comercial" },
+            { id: "admin_producao", label: "Produção" },
+            { id: "admin_financeiro", label: "Financeiro" },
+            { id: "admin_marketing", label: "Marketing" },
+            { id: "admin_usuarios", label: "Usuários" }
+        ]
+    },
+    {
+        grupo: "ALME PROJECT",
+        abas: [
+            { id: "project_inicio", label: "Início" },
+            { id: "project_comercial", label: "Comercial" },
+            { id: "project_producao", label: "Produção" },
+            { id: "project_financeiro", label: "Financeiro" }
+        ]
+    },
+    {
+        grupo: "ALME FACTORY",
+        abas: [
+            { id: "factory_inicio", label: "Painel da Fábrica" },
+            { id: "factory_comercial", label: "Comercial" },
+            { id: "factory_producao", label: "Produção" },
+            { id: "factory_financeiro", label: "Financeiro" }
+        ]
+    }
+];
+
+const TODAS_ABAS_IDS = ABAS_POR_AMBIENTE.flatMap(g => g.abas.map(a => a.id));
+
 const FORM_INICIAL = {
-
     nome: "",
-
     email: "",
-
     username: "",
-
     role_id: "",
-
     senha: "",
-
-    pode_ver_todas_obras: false
-
+    pode_ver_todas_obras: false,
+    abas_permitidas: [...TODAS_ABAS_IDS]
 };
+
 
 
 /*
@@ -341,7 +370,12 @@ export default function Usuarios() {
                 "",
 
             pode_ver_todas_obras:
-                usuario.pode_ver_todas_obras === true
+                usuario.pode_ver_todas_obras === true,
+
+            abas_permitidas:
+                Array.isArray(usuario.abas_permitidas)
+                    ? usuario.abas_permitidas
+                    : [...TODAS_ABAS_IDS]
 
         });
 
@@ -349,6 +383,31 @@ export default function Usuarios() {
         setErro("");
 
         setModal(true);
+    }
+
+    function alternarAbaPermitida(abaId) {
+        setForm(prev => {
+            const atuais = Array.isArray(prev.abas_permitidas) ? prev.abas_permitidas : [];
+            const existe = atuais.includes(abaId);
+            return {
+                ...prev,
+                abas_permitidas: existe
+                    ? atuais.filter(id => id !== abaId)
+                    : [...atuais, abaId]
+            };
+        });
+    }
+
+    function alternarGrupoAbas(abasDoGrupo, marcarTodas) {
+        const idsGrupo = abasDoGrupo.map(a => a.id);
+        setForm(prev => {
+            const atuais = Array.isArray(prev.abas_permitidas) ? prev.abas_permitidas : [];
+            const semGrupo = atuais.filter(id => !idsGrupo.includes(id));
+            return {
+                ...prev,
+                abas_permitidas: marcarTodas ? [...semGrupo, ...idsGrupo] : semGrupo
+            };
+        });
     }
 
 
@@ -598,7 +657,9 @@ export default function Usuarios() {
                                         form.senha,
 
                                     pode_ver_todas_obras:
-                                        podeVerTodasObras
+                                        podeVerTodasObras,
+                                         abas_permitidas:
+                                        form.abas_permitidas
 
                                 }
                             }
@@ -655,7 +716,9 @@ export default function Usuarios() {
                                         roleId,
 
                                     pode_ver_todas_obras:
-                                        podeVerTodasObras
+                                        podeVerTodasObras,
+                                        abas_permitidas:
+                                        form.abas_permitidas
 
                                 }
                             }
@@ -1932,6 +1995,62 @@ export default function Usuarios() {
                                                 : "Este usuário visualizará somente as obras relacionadas ao próprio username."
                                         }
 
+                                    </div>
+
+                                    <div className="usuarios-permissao-box full" style={{ flexDirection: "column", alignItems: "stretch", gap: "14px" }}>
+                                        <div className="usuarios-permissao-texto">
+                                            <strong>Abas liberadas por painel</strong>
+                                            <span>
+                                                Selecione quais telas e abas este usuário poderá visualizar e acessar nos layouts.
+                                            </span>
+                                        </div>
+
+                                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+                                            {ABAS_POR_AMBIENTE.map(grupo => {
+                                                const todasMarcadas = grupo.abas.every(a => (form.abas_permitidas || []).includes(a.id));
+
+                                                return (
+                                                    <div
+                                                        key={grupo.grupo}
+                                                        style={{
+                                                            padding: "12px",
+                                                            borderRadius: "10px",
+                                                            border: "1px solid #e5e7eb",
+                                                            background: "#faf7f2"
+                                                        }}
+                                                    >
+                                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", paddingBottom: "6px", borderBottom: "1px solid #e5e7eb" }}>
+                                                            <strong style={{ fontSize: "12px", color: "#4b2108" }}>
+                                                                {grupo.grupo}
+                                                            </strong>
+                                                            <button
+                                                                type="button"
+                                                                style={{ fontSize: "11px", color: "#d38a17", background: "none", border: "none", cursor: "pointer", fontWeight: 700 }}
+                                                                onClick={() => alternarGrupoAbas(grupo.abas, !todasMarcadas)}
+                                                            >
+                                                                {todasMarcadas ? "Desmarcar" : "Marcar todas"}
+                                                            </button>
+                                                        </div>
+
+                                                        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                                            {grupo.abas.map(aba => (
+                                                                <label
+                                                                    key={aba.id}
+                                                                    style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}
+                                                                >
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={(form.abas_permitidas || []).includes(aba.id)}
+                                                                        onChange={() => alternarAbaPermitida(aba.id)}
+                                                                    />
+                                                                    <span>{aba.label}</span>
+                                                                </label>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
                                     </div>
 
 

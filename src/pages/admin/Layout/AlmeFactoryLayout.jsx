@@ -9,17 +9,19 @@ export default function AlmeFactoryLayout() {
     const navigate = useNavigate();
     const [menuAberto, setMenuAberto] = useState(false);
     const [nomeUsuario, setNomeUsuario] = useState("");
+    const [abasPermitidas, setAbasPermitidas] = useState(null);
 
     useEffect(() => {
         async function carregarPerfil() {
             if (!user?.id) {
                 setNomeUsuario("");
+                setAbasPermitidas(null);
                 return;
             }
 
             const { data, error } = await supabase
                 .from("profiles")
-                .select("username, nome, email")
+                .select("username, nome, email, abas_permitidas")
                 .eq("id", user.id)
                 .maybeSingle();
 
@@ -35,6 +37,12 @@ export default function AlmeFactoryLayout() {
                 user?.email ||
                 "Usuário"
             );
+
+            setAbasPermitidas(
+                Array.isArray(data?.abas_permitidas)
+                    ? data.abas_permitidas
+                    : null
+            );
         }
 
         carregarPerfil();
@@ -44,6 +52,13 @@ export default function AlmeFactoryLayout() {
         await logout();
         navigate("/login");
     }
+
+    const podeVerAba = (abaId) => {
+        if (Array.isArray(abasPermitidas)) {
+            return abasPermitidas.includes(abaId);
+        }
+        return true;
+    };
 
     const nomesRoles = {
         "Administrativo Geral": "Administrador",
@@ -61,53 +76,57 @@ export default function AlmeFactoryLayout() {
                         <span>Operação & Fábrica</span>
                     </div>
 
-                   <nav>
-    <NavLink
-        to="/alme-factory"
-        end
-        onClick={() => setMenuAberto(false)}
-    >
-        Painel da Fábrica
-    </NavLink>
+                    <nav>
+                        {podeVerAba("factory_inicio") && (
+                            <NavLink
+                                to="/alme-factory"
+                                end
+                                onClick={() => setMenuAberto(false)}
+                            >
+                                Painel da Fábrica
+                            </NavLink>
+                        )}
 
-    <NavLink
-        to="/alme-factory/comercial"
-        onClick={() => setMenuAberto(false)}
-    >
-        Comercial
-    </NavLink>
+                        {podeVerAba("factory_comercial") && (
+                            <NavLink
+                                to="/alme-factory/comercial"
+                                onClick={() => setMenuAberto(false)}
+                            >
+                                Comercial
+                            </NavLink>
+                        )}
 
-    <NavLink
-        to="/alme-factory/producao"
-        onClick={() => setMenuAberto(false)}
-    >
-        Produção
-    </NavLink>
+                        {podeVerAba("factory_producao") && (
+                            <NavLink
+                                to="/alme-factory/producao"
+                                onClick={() => setMenuAberto(false)}
+                            >
+                                Produção
+                            </NavLink>
+                        )}
 
-    <NavLink
-        to="/alme-factory/financeiro"
-        onClick={() => setMenuAberto(false)}
-    >
-        Financeiro
-    </NavLink>
-</nav>
-
+                        {podeVerAba("factory_financeiro") && (
+                            <NavLink
+                                to="/alme-factory/financeiro"
+                                onClick={() => setMenuAberto(false)}
+                            >
+                                Financeiro
+                            </NavLink>
+                        )}
+                    </nav>
                 </div>
 
                 <div className="alme-factory__footer">
-                    
-
                     <div className="alme-factory__profile">
-    <div className="alme-factory__avatar">
-        {(nomeUsuario || "U").charAt(0).toUpperCase()}
-    </div>
+                        <div className="alme-factory__avatar">
+                            {(nomeUsuario || "U").charAt(0).toUpperCase()}
+                        </div>
 
-    <div className="alme-factory__profile-info">
-        <strong>{nomeUsuario || "Usuário"}</strong>
-        <span>{nomesRoles[role] || role || "Usuário"}</span>
-    </div>
-</div>
-
+                        <div className="alme-factory__profile-info">
+                            <strong>{nomeUsuario || "Usuário"}</strong>
+                            <span>{nomesRoles[role] || role || "Usuário"}</span>
+                        </div>
+                    </div>
 
                     <button type="button" onClick={sair} className="logout">
                         Sair

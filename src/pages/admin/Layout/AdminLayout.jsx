@@ -6,16 +6,11 @@ import {
 } from "react-router-dom";
 
 import { useAuth } from "../../../contexts/AuthContext";
-
 import { supabase } from "../../../services/supabase";
-
 import { useEffect, useState } from "react";
-
 import "./AdminLayout.scss";
 
-
 export default function AdminLayout() {
-
     const {
         user,
         role,
@@ -23,535 +18,190 @@ export default function AdminLayout() {
     } = useAuth();
 
     const navigate = useNavigate();
-
     const location = useLocation();
 
-
-    /*
-    =====================================================
-    ESTADOS
-    =====================================================
-    */
-
     const [menuAberto, setMenuAberto] = useState(false);
-
-  
-
-    
-
-
-
     const [nomeUsuario, setNomeUsuario] = useState("");
-
-
-    /*
-    =====================================================
-    BUSCAR NOME / USERNAME DO PERFIL
-    =====================================================
-    */
+    const [abasPermitidas, setAbasPermitidas] = useState(null);
 
     useEffect(() => {
-
         async function carregarPerfil() {
-
             if (!user?.id) {
-
                 setNomeUsuario("");
-
+                setAbasPermitidas(null);
                 return;
-
             }
 
-
-            const {
-                data,
-                error
-            } = await supabase
-
+            const { data, error } = await supabase
                 .from("profiles")
-
-                .select("username, nome, email")
-
+                .select("username, nome, email, abas_permitidas")
                 .eq("id", user.id)
-
                 .maybeSingle();
 
-
             if (error) {
-
-                console.error(
-                    "Erro ao carregar perfil:",
-                    error
-                );
-
-                setNomeUsuario(
-                    user?.email || "Usuário"
-                );
-
+                console.error("Erro ao carregar perfil:", error);
+                setNomeUsuario(user?.email || "Usuário");
                 return;
-
             }
 
-
-            /*
-            =================================================
-            PRIORIDADE:
-
-            1. username
-            2. nome
-            3. email do perfil
-            4. email do Auth
-            5. Usuário
-            =================================================
-            */
-
             setNomeUsuario(
-
                 data?.username ||
-
                 data?.nome ||
-
                 data?.email ||
-
                 user?.email ||
-
                 "Usuário"
-
             );
 
+            setAbasPermitidas(
+                Array.isArray(data?.abas_permitidas)
+                    ? data.abas_permitidas
+                    : null
+            );
         }
 
-
         carregarPerfil();
-
     }, [user]);
 
+    useEffect(() => {
+        if (location.pathname !== "/admin" && location.pathname !== "/admin/") return;
+        if (!Array.isArray(abasPermitidas)) return;
+        if (abasPermitidas.includes("admin_dashboard")) return;
 
-   
-    /*
-    =====================================================
-    SAIR
-    =====================================================
-    */
+        const mapaRotasAdmin = [
+            { id: "admin_comercial", rota: "/admin/comercial" },
+            { id: "admin_producao", rota: "/admin/producao" },
+            { id: "admin_financeiro", rota: "/admin/financeiro" },
+            { id: "admin_marketing", rota: "/admin/MKT" },
+            { id: "admin_usuarios", rota: "/admin/usuarios" }
+        ];
+
+        const primeiraPermitida = mapaRotasAdmin.find(item => abasPermitidas.includes(item.id));
+        if (primeiraPermitida) {
+            navigate(primeiraPermitida.rota, { replace: true });
+        }
+    }, [location.pathname, abasPermitidas, navigate]);
 
     async function sair() {
-
         await logout();
-
         navigate("/login");
-
     }
-
-
-    /*
-    =====================================================
-    FECHAR MENU MOBILE
-    =====================================================
-    */
 
     function fecharMenu() {
-
         setMenuAberto(false);
-
     }
 
-
-
-
-
-
-
-    /*
-    =====================================================
-    NOME AMIGÁVEL DA ROLE
-    =====================================================
-    */
-
-    const nomesRoles = {
-
-        administrativo_geral:
-            "Administrador",
-
-        comercial:
-            "Comercial",
-
-        producao:
-            "Produção",
-
-        financeiro:
-            "Financeiro",
-
-        homologado:
-            "Homologado",
-
-        parceiro:
-            "Parceiro"
-
+    const podeVerAba = (abaId, fallbackPorRole) => {
+        if (Array.isArray(abasPermitidas)) {
+            return abasPermitidas.includes(abaId);
+        }
+        return fallbackPorRole;
     };
 
+    const nomesRoles = {
+        administrativo_geral: "Administrador",
+        "Administrativo Geral": "Administrador",
+        comercial: "Comercial",
+        producao: "Produção",
+        financeiro: "Financeiro",
+        homologado: "Homologado",
+        parceiro: "Parceiro"
+    };
 
-    const nomeRole =
-        nomesRoles[role] || "Usuário";
-
-
-    /*
-    =====================================================
-    RENDER
-    =====================================================
-    */
+    const nomeRole = nomesRoles[role] || "Usuário";
 
     return (
-
         <section className="admin">
-
-
-            {/* =================================================
-                BOTÃO MENU MOBILE
-            ================================================= */}
-
             <button
-
                 className="menu-mobile"
-
-                onClick={() =>
-                    setMenuAberto(!menuAberto)
-                }
-
+                onClick={() => setMenuAberto(!menuAberto)}
                 aria-label="Abrir menu"
-
             >
-
                 ☰
-
             </button>
 
-
-            {/* =================================================
-                SIDEBAR
-            ================================================= */}
-
-            <aside
-
-                className={`
-                    admin__sidebar
-                    ${menuAberto ? "ativo" : ""}
-                `}
-
-            >
-
-
-                {/* =================================================
-                    PARTE SUPERIOR
-                ================================================= */}
-
+            <aside className={`admin__sidebar ${menuAberto ? "ativo" : ""}`}>
                 <div className="admin__top">
-
-
-                    {/* =================================================
-                        LOGO
-                    ================================================= */}
-
                     <div className="admin__logo">
-
-                        <h2>
-                            ALME
-                        </h2>
-
-                        <span>
-                            Painel Administrativo
-                        </span>
-
+                        <h2>ALME</h2>
+                        <span>Painel Administrativo</span>
                     </div>
-
-
-                    {/* =================================================
-                        NAVEGAÇÃO
-                    ================================================= */}
 
                     <nav>
+                        {/* DASHBOARD */}
+                        {podeVerAba("admin_dashboard", role === "Administrativo Geral" || role === "Agregado") && (
+                            <NavLink to="/admin" end onClick={fecharMenu}>
+                                Dashboard
+                            </NavLink>
+                        )}
 
+                        {/* COMERCIAL */}
+                        {podeVerAba("admin_comercial", role === "Administrativo Geral" || role === "comercial" || role === "Agregado") && (
+                            <NavLink to="/admin/comercial" onClick={fecharMenu}>
+                                Comercial
+                            </NavLink>
+                        )}
 
-                        {/* ==========================================
-                            DASHBOARD
-                        ========================================== */}
+                        {/* PRODUÇÃO */}
+                        {podeVerAba("admin_producao", role === "Administrativo Geral" || role === "producao" || role === "Agregado") && (
+                            <NavLink to="/admin/producao" onClick={fecharMenu}>
+                                Produção
+                            </NavLink>
+                        )}
 
-                        {
+                        {/* FINANCEIRO */}
+                        {podeVerAba("admin_financeiro", role === "Administrativo Geral" || role === "financeiro" || role === "Agregado") && (
+                            <NavLink to="/admin/financeiro" onClick={fecharMenu}>
+                                Financeiro
+                            </NavLink>
+                        )}
 
-                            (
-                                role === "Administrativo Geral" ||
-                                role === "Agregado"
-                            )
+                        {/* MARKETING */}
+                        {podeVerAba("admin_marketing", role === "Administrativo Geral") && (
+                            <NavLink
+                                to="/admin/MKT"
+                                onClick={fecharMenu}
+                                className={({ isActive }) =>
+                                    isActive ||
+                                    location.pathname.startsWith("/admin/news") ||
+                                    location.pathname.startsWith("/admin/projetos")
+                                        ? "active"
+                                        : ""
+                                }
+                            >
+                                Marketing
+                            </NavLink>
+                        )}
 
-                            && (
-
-                                <NavLink
-
-                                    to="/admin"
-
-                                    end
-
-                                    onClick={fecharMenu}
-
-                                >
-
-                                    Dashboard
-
-                                </NavLink>
-
-                            )
-
-                        }
-
-
-                        {/* ==========================================
-                            COMERCIAL
-                        ========================================== */}
-
-                        {
-
-                            (
-
-                                role ===
-                                    "Administrativo Geral"
-
-                                ||
-
-                                role ===
-                                    "comercial"
-
-                                ||
-
-                                role ===
-                                    "Agregado"
-
-                            )
-
-                            && (
-
-                                <NavLink
-
-                                    to="/admin/comercial"
-
-                                    onClick={fecharMenu}
-
-                                >
-
-                                    Comercial
-
-                                </NavLink>
-
-                            )
-
-                        }
-
-
-                        {/* ==========================================
-                            PRODUÇÃO
-                        ========================================== */}
-
-                        {
-
-                            (
-
-                                role ===
-                                    "Administrativo Geral"
-
-                                ||
-
-                                role ===
-                                    "producao"
-
-                                ||
-
-                                role ===
-                                    "Agregado"
-
-                            )
-
-                            && (
-
-                                <NavLink
-
-                                    to="/admin/producao"
-
-                                    onClick={fecharMenu}
-
-                                >
-
-                                    Produção
-
-                                </NavLink>
-
-                            )
-
-                        }
-
-
-                                              {/* ==========================================
-                            FINANCEIRO
-                        ========================================== */}
-
-                        {
-                            (
-                                role === "Administrativo Geral" ||
-                                role === "financeiro" ||
-                                role === "Agregado"
-                            ) && (
-                                <NavLink
-                                    to="/admin/financeiro"
-                                    onClick={fecharMenu}
-                                >
-                                    Financeiro
-                                </NavLink>
-                            )
-                        }
-
-
-                        {/* ==========================================
-                            MARKETING
-                        ========================================== */}
-
-                        {
-                            role === "Administrativo Geral" && (
-                                <NavLink
-                                    to="/admin/MKT"
-                                    onClick={fecharMenu}
-                                    className={({ isActive }) =>
-                                        isActive ||
-                                        location.pathname.startsWith("/admin/news") ||
-                                        location.pathname.startsWith("/admin/projetos")
-                                            ? "active"
-                                            : ""
-                                    }
-                                >
-                                    Marketing
-                                </NavLink>
-                            )
-                        }
-
-
-
-                                             {/* ==========================================
-                            ADM
-                        ========================================== */}
-
-                        {
-                            role === "Administrativo Geral" && (
-                                <NavLink
-                                    to="/admin/usuarios"
-                                    onClick={fecharMenu}
-                                >
-                                        ADM
-                                </NavLink>
-                            )
-                        }
-
+                        {/* ADM */}
+                        {podeVerAba("admin_usuarios", role === "Administrativo Geral") && (
+                            <NavLink to="/admin/usuarios" onClick={fecharMenu}>
+                                ADM
+                            </NavLink>
+                        )}
                     </nav>
-
                 </div>
-
-                {/* =================================================
-                    PERFIL + SAIR
-                ================================================= */}
 
                 <div className="admin__footer">
-
-
-                    {/* =================================================
-                        PERFIL
-                    ================================================= */}
-
                     <div className="admin__profile">
-
-
                         <div className="admin__profile-avatar">
-
-                            {
-
-                                (
-
-                                    nomeUsuario ||
-
-                                    "U"
-
-                                )
-
-                                    .charAt(0)
-
-                                    .toUpperCase()
-
-                            }
-
+                            {(nomeUsuario || "U").charAt(0).toUpperCase()}
                         </div>
-
 
                         <div className="admin__profile-info">
-
-
-                            <strong>
-
-                                {
-
-                                    nomeUsuario ||
-
-                                    "Usuário"
-
-                                }
-
-                            </strong>
-
-
-                            <span>
-
-                                {nomeRole}
-
-                            </span>
-
-
+                            <strong>{nomeUsuario || "Usuário"}</strong>
+                            <span>{nomeRole}</span>
                         </div>
-
-
                     </div>
 
-
-                    {/* =================================================
-                        BOTÃO SAIR
-                    ================================================= */}
-
-                    <button
-
-                        onClick={sair}
-
-                        className="logout"
-
-                    >
-
-                        <span>
-                            Sair
-                        </span>
-
+                    <button onClick={sair} className="logout">
+                        <span>Sair</span>
                     </button>
-
-
                 </div>
-
-
             </aside>
 
-
-            {/* =================================================
-                CONTEÚDO
-            ================================================= */}
-
             <main className="admin__content">
-
                 <Outlet />
-
             </main>
-
-
         </section>
-
     );
-
 }

@@ -8,9 +8,23 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 
 ## 2. Datas e Pendências
 
-**14/12/2026** (Segunda-feira) -
+**15/12/2026** (Terça-feira) - 
 
-- Novas duas telas de administrador e opção de entrar nas duas;
+- Revisão e testes unitários de possíveis falhas nas funções do banco de dados;
+
+- Telas referentes aos cards da Alme PROJECT e Alme FACTORY.
+
+**14/12/2026** (Segunda-feira) - Todas as tarefas foram concluidas até 16h36m, 100% passível a ajustes
+
+- [x] ~~Novas duas telas de administrador e opção de entrar nas duas;~~
+
+- [x] ~~Criação de cards nas telas Alme PROJECT e Alme Factory;~~
+
+- [x] ~~Ajustes relacionados a roles de usuários, funções e o novo sistema de visualização por checkbox na administração;~~
+
+- [x] ~~Adição de aba de concluidos no memorial descritivo;~~
+
+- [x] ~~Filtro de gerenciamento de fases para administradores;~~
 
 - [x] ~~Ajustes em gerenciamento de fases para as fases padrão;~~
 

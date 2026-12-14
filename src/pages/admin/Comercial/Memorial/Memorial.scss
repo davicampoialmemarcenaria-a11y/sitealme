@@ -16,6 +16,16 @@
 .memorial-top { align-items: flex-end; margin-bottom: 26px; h1 { margin: 5px 0 7px; font-size: clamp(30px, 4vw, 42px); letter-spacing: -.04em; } p { margin: 0; color: var(--memorial-muted); } }
 .memorial-eyebrow { color: #8a7563; font-size: 10px; font-weight: 800; letter-spacing: .13em; }
 .memorial-list-panel, .memorial-editor { background: #fff; border: 1px solid var(--memorial-line); border-radius: 18px; box-shadow: 0 10px 35px #4b21080a; overflow: hidden; }
+
+.memorial-tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 26px 14px;
+  background: var(--memorial-soft);
+  border-bottom: 1px solid var(--memorial-line);
+}
+
 .memorial-list-toolbar { flex-wrap: wrap; min-width: 0; padding: 23px 26px; border-bottom: 1px solid var(--memorial-line); > div:first-child { flex: 1 1 220px; min-width: 0; } h2 { margin: 0 0 5px; font-size: 19px; } p { margin: 0; color: var(--memorial-muted); font-size: 13px; } }
 .memorial-search { display: flex; flex: 1 1 260px; align-items: center; gap: 9px; min-width: 0; max-width: 420px; padding: 10px 13px; border: 1px solid var(--memorial-line); border-radius: 10px; color: var(--memorial-muted); input { flex: 1 1 auto; width: 0; min-width: 0; border: 0; outline: 0; color: var(--memorial-ink); } }
 .memorial-list-controls { display: flex; flex: 1 1 620px; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
@@ -25,7 +35,39 @@
 .memorial-button--ghost { color: var(--memorial-ink); background: #fff; border-color: var(--memorial-line); &:hover { background: var(--memorial-soft); } }
 .memorial-table-wrap { overflow-x: auto; }
 .memorial-list-table { width: 100%; border-collapse: collapse; text-align: left; th { padding: 12px 19px; color: var(--memorial-muted); background: #fcfaf7; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; } td { padding: 16px 19px; border-top: 1px solid #eee6de; font-size: 13px; } td strong, td small { display: block; } td small { margin-top: 4px; color: var(--memorial-muted); } tbody tr:hover { background: #fcfaf7; } }
-.memorial-actions { white-space: nowrap; button { width: 34px; height: 34px; margin-right: 6px; border: 1px solid var(--memorial-line); border-radius: 8px; color: var(--memorial-ink); background: white; cursor: pointer; &:hover { color: var(--memorial-green); background: var(--memorial-soft); } } button:last-child:hover { color: #b23b36; background: #fff4f3; } }
+.memorial-actions {
+  white-space: nowrap;
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    margin-right: 6px;
+    border: 1px solid var(--memorial-line);
+    border-radius: 8px;
+    color: var(--memorial-ink);
+    background: white;
+    cursor: pointer;
+    &:hover {
+      color: var(--memorial-green);
+      background: var(--memorial-soft);
+    }
+  }
+  button:first-child:hover {
+    color: #166534;
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+  }
+  button:last-child {
+    margin-right: 0;
+    &:hover {
+      color: #b23b36;
+      background: #fff4f3;
+    }
+  }
+}
+
 .memorial-status { display: inline-flex; padding: 5px 9px; border-radius: 99px; color: #68513f; background: #f5eee7; font-size: 11px; font-weight: 700; }
 .memorial-status--aprovado-pelo-coordenador { color: #5a2b0c; background: #f3e5d2; }
 .memorial-status--concluido-pelo-vendedor { color: #315789; background: #e9f1fc; }

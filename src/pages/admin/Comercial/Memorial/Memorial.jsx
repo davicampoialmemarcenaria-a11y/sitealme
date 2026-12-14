@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FiArrowLeft, FiBookOpen, FiCheck, FiCopy, FiDownload, FiEdit2, FiPlus, FiSave, FiSearch, FiTrash2, FiX } from "react-icons/fi";
+import { FiArrowLeft, FiBookOpen, FiCheck, FiCopy, FiDownload, FiEdit2, FiPlus, FiRotateCcw, FiSave, FiSearch, FiTrash2, FiX } from "react-icons/fi";
 import { jsPDF } from "jspdf";
 import { supabase } from "../../../../services/supabase";
 import { useAuth } from "../../../../contexts/AuthContext";
@@ -47,10 +47,14 @@ export default function Memorial() {
   const [busca, setBusca] = useState("");
   const [statusFiltro, setStatusFiltro] = useState("");
   const [buscaOrcamento, setBuscaOrcamento] = useState("");
+    const [abaLista, setAbaLista] = useState("ativos"); // "ativos" | "concluidos"
+
   const [loading, setLoading] = useState(true);
   const [rascunhoRestaurado, setRascunhoRestaurado] = useState(false);
   const [scrollRestaurar, setScrollRestaurar] = useState(null);
   const [salvando, setSalvando] = useState(false);
+    const [exportandoPdf, setExportandoPdf] = useState(false);
+
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
   const chaveRascunho = user?.id ? `alme_memorial_rascunho_${user.id}` : null;
@@ -152,10 +156,15 @@ export default function Memorial() {
   }, [rascunhoRestaurado]);
 
   const itensVisiveis = useMemo(() => memoriais.filter(m => {
+    const ehConcluido = Boolean(m.concluido);
+    if (abaLista === "concluidos" && !ehConcluido) return false;
+    if (abaLista === "ativos" && ehConcluido) return false;
+
     const correspondeBusca = `${m.nome_orcamento} ${m.cliente} ${m.codigo_orcamento || ""}`.toLowerCase().includes(busca.toLowerCase());
     const correspondeStatus = !statusFiltro || (obterUltimaVersao(m)?.status || "") === statusFiltro;
     return correspondeBusca && correspondeStatus;
-  }), [memoriais, busca, statusFiltro]);
+  }), [memoriais, abaLista, busca, statusFiltro]);
+
   const orcamentosDisponiveis = useMemo(() => orcamentos.filter(q => !memoriais.some(m => String(m.orcamento_id) === String(q.id))), [orcamentos, memoriais]);
   const orcamentosPesquisados = useMemo(() => orcamentosDisponiveis.filter(q => `${q.nome || ""} ${q.codigo || ""} ${q.cliente || ""}`.toLowerCase().includes(buscaOrcamento.trim().toLowerCase())), [orcamentosDisponiveis, buscaOrcamento]);
   const nomeResponsavel = id => usuarios.find(u => String(u.id) === String(id))?.nome || usuarios.find(u => String(u.id) === String(id))?.username || usuarios.find(u => String(u.id) === String(id))?.email || "—";
@@ -287,7 +296,7 @@ const carregarMemorial = async (memorial, versionId = null) => {
   };
 
   const salvar = async () => {
-    if (!dados) return;
+    if (!dados) return false;
     setSalvando(true); setErro(""); setSucesso("");
     try {
       let memorial = selecionado;
@@ -305,9 +314,15 @@ const carregarMemorial = async (memorial, versionId = null) => {
       else result = await supabase.from("memorial_versoes").insert(payload).select("*").single();
       if (result.error) throw result.error;
       await carregar(); await carregarMemorial(memorial, result.data.id); setSucesso("Memorial salvo.");
-    } catch (error) { setErro(errText(error)); }
-    finally { setSalvando(false); }
+      return true;
+    } catch (error) {
+      setErro(errText(error));
+      return false;
+    } finally {
+      setSalvando(false);
+    }
   };
+
 
   const excluir = async memorial => {
     if (!window.confirm(`Excluir o memorial de “${memorial.nome_orcamento}” e todas as suas versões?`)) return;
@@ -315,268 +330,385 @@ const carregarMemorial = async (memorial, versionId = null) => {
     if (error) setErro(errText(error)); else { setSucesso("Memorial excluído."); setSelecionado(null); setDados(null); carregar(); }
   };
 
+    const alternarConcluido = async memorial => {
+    const novoValor = !Boolean(memorial.concluido);
+    setErro("");
+    setSucesso("");
+    const { error } = await supabase
+      .from("memoriais")
+      .update({ concluido: novoValor })
+      .eq("id", memorial.id);
+
+    if (error) {
+      setErro(errText(error));
+      return;
+    }
+
+    setSucesso(
+      novoValor
+        ? `Memorial “${memorial.nome_orcamento}” movido para Concluídos.`
+        : `Memorial “${memorial.nome_orcamento}” reaberto.`
+    );
+    await carregar();
+  };
+
+
   const exportarPdf = async () => {
-    if (!dados) return;
-    const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const margin = 9;
-    const tableWidth = pageWidth - margin * 2;
-    const colors = { brown: "#4B2108", dark: "#321505", gold: "#C98A3D", beige: "#F5EBDD", white: "#FFFFFF", stripe: "#FCFAF7", border: "#E7DCCF", text: "#302720", gray: "#81766D", line: "#EEE7DF" };
-    const widths = [14, 92, tableWidth - 106];
-    const xs = [margin, margin + widths[0], margin + widths[0] + widths[1]];
-    let y = 0;
+    if (!dados || exportandoPdf || salvando) return;
+    setExportandoPdf(true);
+    setErro("");
 
-    const toDataUrl = async source => {
-      if (!source) return null;
-      if (String(source).startsWith("data:")) return source;
-      const response = await fetch(source);
-      if (!response.ok) throw new Error("Não foi possível carregar a imagem.");
-      const blob = await response.blob();
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
-    };
-    const normalizeImage = source => new Promise((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          canvas.width = image.naturalWidth || image.width;
-          canvas.height = image.naturalHeight || image.height;
-          const context = canvas.getContext("2d");
-          context.fillStyle = "#fff";
-          context.fillRect(0, 0, canvas.width, canvas.height);
-          context.drawImage(image, 0, 0);
-          resolve(canvas.toDataURL("image/jpeg", .9));
-        } catch (error) { reject(error); }
-      };
-      image.onerror = reject;
-      image.src = source;
-    });
+    try {
+      const salvou = await salvar();
+      if (!salvou) return;
 
-    let logoData = null;
-    try { logoData = await toDataUrl(logoAlme); } catch { /* o nome da empresa permanece no cabeçalho */ }
-    const photoCache = new Map();
-    const carregarFoto = async photo => {
-      const key = photo.path || photo.url || photo.name;
-      if (photoCache.has(key)) return photoCache.get(key);
-      let url = photo.url;
-      if (!url && photo.path) {
-        const { data, error } = await supabase.storage.from("memorial-fotos").createSignedUrl(photo.path, 1800);
-        if (error) return null;
-        url = data?.signedUrl;
-      }
-      try {
-        const image = await normalizeImage(await toDataUrl(url));
-        photoCache.set(key, image);
-        return image;
-      } catch { return null; }
-    };
+      await new Promise(resolve => window.setTimeout(resolve, 40));
 
-    const desenharTopo = () => {
-      pdf.setFillColor(colors.brown);
-      pdf.rect(0, 0, pageWidth, 23, "F");
-      if (logoData) {
-        try { pdf.addImage(logoData, "PNG", margin, 4, 15, 15); } catch { /* logo opcional */ }
-      }
-      pdf.setTextColor(255, 255, 255);
-      pdf.setFont("helvetica", "bold");
-      pdf.setFontSize(13);
-      pdf.text("ALME MARCENARIA", margin + 19, 11.5);
-      pdf.setFont("helvetica", "normal");
-      pdf.setFontSize(6.5);
-      pdf.text("MARCENARIA SOB MEDIDA", margin + 19, 16);
-      pdf.setFont("helvetica", "bold");
-      pdf.setFontSize(8.5);
-      pdf.text("MEMORIAL DESCRITIVO", pageWidth - margin, 9.5, { align: "right" });
-      pdf.setFont("helvetica", "normal");
-      pdf.setFontSize(7);
+      const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 9;
+      const tableWidth = pageWidth - margin * 2;
+      const colors = { brown: "#4B2108", dark: "#321505", gold: "#C98A3D", beige: "#F5EBDD", white: "#FFFFFF", stripe: "#FCFAF7", border: "#E7DCCF", text: "#302720", gray: "#81766D", line: "#EEE7DF" };
+      const widths = [14, 92, tableWidth - 106];
+      const xs = [margin, margin + widths[0], margin + widths[0] + widths[1]];
+      let y = 0;
 
-      pdf.setFillColor(colors.stripe);
-      pdf.setDrawColor(colors.border);
-      pdf.setLineWidth(.35);
-      pdf.roundedRect(margin, 26, tableWidth, 16, 2, 2, "FD");
-      const fields = [
-        { label: "CLIENTE", value: dados.cliente || "—", x: margin + 4, width: 88 },
-        { label: "ASSISTENTE", value: dados.assistente || "—", x: 105, width: 52 },
-        { label: "VENDEDOR", value: dados.vendedor || "—", x: 163, width: 52 },
-        { label: "VERSÃO / STATUS", value: "v" + String(dados.numero || 1), x: 221, width: 65 }
-      ];
-      fields.forEach(field => {
-        pdf.setTextColor(colors.gray);
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(5.8);
-        pdf.text(field.label, field.x, 31);
-        pdf.setTextColor(colors.text);
-        pdf.setFont("helvetica", "normal");
-        pdf.setFontSize(7.2);
-        pdf.text(pdf.splitTextToSize(field.value, field.width), field.x, 37);
-      });
-      pdf.setDrawColor(colors.line);
-      [100, 158, 216].forEach(x => pdf.line(x, 29, x, 39));
-      y = 48;
-    };
-    const desenharCabecalho = () => {
-      const labels = ["QTD", "DESCRIÇÃO DO ITEM", "DESCRIÇÃO DOS ITENS"];
-      pdf.setFillColor(colors.dark);
-      pdf.rect(margin, y, tableWidth, 10, "F");
-      pdf.setFont("helvetica", "bold");
-      pdf.setFontSize(6.8);
-      pdf.setTextColor(255, 255, 255);
-      labels.forEach((label, index) => {
-        pdf.text(label, index === 0 ? xs[index] + widths[index] / 2 : xs[index] + 4, y + 6.4, { align: index === 0 ? "center" : "left" });
-      });
-      pdf.setDrawColor(colors.dark);
-      pdf.setLineWidth(.25);
-      for (let index = 1; index < xs.length; index += 1) pdf.line(xs[index], y, xs[index], y + 10);
-      y += 10;
-    };
-    const desenharAmbiente = (environment, index) => {
-      pdf.setFillColor(colors.beige);
-      pdf.setDrawColor(colors.border);
-      pdf.roundedRect(margin, y, tableWidth, 9, 2, 2, "FD");
-      pdf.setFillColor(colors.gold);
-      pdf.circle(margin + 6.5, y + 4.5, 2.6, "F");
-      pdf.setFont("helvetica", "bold");
-      pdf.setFontSize(6.5);
-      pdf.setTextColor(255, 255, 255);
-      pdf.text(String(index + 1).padStart(2, "0"), margin + 6.5, y + 4.9, { align: "center" });
-      pdf.setFontSize(8.2);
-      pdf.setTextColor(colors.brown);
-      pdf.text(environment.nome || "Ambiente", margin + 12, y + 5.8);
-      pdf.setFont("helvetica", "normal");
-      pdf.setFontSize(6.5);
-      pdf.setTextColor(colors.gray);
-      pdf.text(String((environment.itens || []).length) + " item(ns)", pageWidth - margin - 4, y + 5.7, { align: "right" });
-      y += 12;
-      desenharCabecalho();
-    };
-    const novaPagina = (environment, index) => {
-      pdf.addPage();
-      desenharTopo();
-      desenharAmbiente(environment, index);
-    };
-
-    desenharTopo();
-    for (const [environmentIndex, environment] of (dados.itens || []).entries()) {
-      if (y + 24 > pageHeight - 12) {
-        pdf.addPage();
-        desenharTopo();
-      }
-      desenharAmbiente(environment, environmentIndex);
-      for (const [itemIndex, item] of (environment.itens || []).entries()) {
-        const photosUnique = [...(item.fotos_comercial || [])].filter((photo, index, all) => {
-          const key = photo.path || photo.url || photo.name;
-          return key && all.findIndex(other => (other.path || other.url || other.name) === key) === index;
+      const toDataUrl = async source => {
+        if (!source) return null;
+        if (String(source).startsWith("data:")) return source;
+        const response = await fetch(source);
+        if (!response.ok) throw new Error("Não foi possível carregar a imagem.");
+        const blob = await response.blob();
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
         });
-        const photos = (await Promise.all(photosUnique.map(carregarFoto))).filter(Boolean);
+      };
 
-        // Mede o nome do item com a mesma fonte/tamanho usados na primeira linha.
-        // Nomes longos de MDF não podem ser medidos em fonte menor e depois
-        // desenhados em negrito, pois ultrapassariam a borda da coluna.
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(8);
-        const itemLines = pdf.splitTextToSize(
-          formatarDescricaoItem(item),
-          widths[1] - 9
-        );
-        pdf.setFont("helvetica", "normal");
-        pdf.setFontSize(7.7);
-        const descriptionLines = pdf.splitTextToSize(String(item.descricao_comercial || "—"), widths[2] - 8);
-        const maxRow = pageHeight - 82;
-        const descriptionTextHeight = descriptionLines.length * 3.6 + 10;
-        const photoRows = Math.ceil(photos.length / 2);
-        const photoBoxHeight = photoRows ? Math.max(22, Math.min(44, (maxRow - descriptionTextHeight - 12) / photoRows - 5)) : 0;
-        const photoAreaHeight = photoRows ? photoRows * (photoBoxHeight + 5) : 0;
-        const itemTextHeight = itemLines.length * 3.7 + 12;
-        const rowHeight = Math.min(maxRow, Math.max(29, itemTextHeight, descriptionTextHeight + photoAreaHeight));
-        if (y + rowHeight > pageHeight - 11) novaPagina(environment, environmentIndex);
-
-        const top = y;
-        pdf.setFillColor(itemIndex % 2 === 0 ? colors.white : colors.stripe);
-        pdf.rect(margin, top, tableWidth, rowHeight, "F");
-        pdf.setDrawColor(colors.border);
-        pdf.setLineWidth(.25);
-        pdf.rect(margin, top, tableWidth, rowHeight, "S");
-        pdf.setDrawColor(colors.line);
-        pdf.line(xs[1], top + 2, xs[1], top + rowHeight - 2);
-        pdf.line(xs[2], top + 2, xs[2], top + rowHeight - 2);
-
-        pdf.setFillColor(colors.beige);
-        pdf.roundedRect(xs[0] + 2.5, top + rowHeight / 2 - 4.5, widths[0] - 5, 9, 3, 3, "F");
-        pdf.setTextColor(colors.brown);
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(8);
-        pdf.text(String(item.quantidade ?? "—"), xs[0] + widths[0] / 2, top + rowHeight / 2 + 1, { align: "center" });
-
-        pdf.setTextColor(colors.text);
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(8);
-        pdf.text(itemLines[0] || "Item", xs[1] + 4, top + 7);
-        pdf.setFont("helvetica", "normal");
-        pdf.setFontSize(7.2);
-        if (itemLines.length > 1) {
-          pdf.text(itemLines.slice(1, Math.max(2, Math.floor((rowHeight - 10) / 3.7))), xs[1] + 4, top + 12);
-        }
-
-        pdf.setTextColor(colors.text);
-        pdf.setFont("helvetica", "normal");
-        pdf.setFontSize(7.7);
-        const maxTextLines = Math.max(1, Math.floor((rowHeight - photoAreaHeight - 8) / 3.6));
-        pdf.text(descriptionLines.slice(0, maxTextLines), xs[2] + 5, top + 7);
-
-        const imageWidth = (widths[2] - 14) / 2;
-        photos.forEach((imageData, photoIndex) => {
-          const imageRow = Math.floor(photoIndex / 2);
-          const imageColumn = photoIndex % 2;
-          const boxY = top + descriptionTextHeight + imageRow * (photoBoxHeight + 5);
-          if (boxY + photoBoxHeight > top + rowHeight - 2) return;
+      const normalizeImage = source => new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => {
           try {
-            const props = pdf.getImageProperties(imageData);
-            const scale = Math.min(imageWidth / props.width, photoBoxHeight / props.height);
-            const drawWidth = props.width * scale;
-            const drawHeight = props.height * scale;
-          const boxX = xs[2] + 5 + imageColumn * (imageWidth + 5);
-            pdf.setFillColor(255, 255, 255);
-            pdf.setDrawColor(colors.border);
-          pdf.roundedRect(boxX, boxY, imageWidth, photoBoxHeight, 2, 2, "FD");
-          pdf.addImage(imageData, "JPEG", boxX + 1.5 + (imageWidth - 3 - drawWidth) / 2, boxY + 1.5 + (photoBoxHeight - 3 - drawHeight) / 2, Math.min(drawWidth, imageWidth - 3), Math.min(drawHeight, photoBoxHeight - 3));
-          } catch {
-            // Uma foto inválida não interrompe a exportação do memorial.
+            const maxDim = 600;
+            const origW = image.naturalWidth || image.width;
+            const origH = image.naturalHeight || image.height;
+            const ratio = Math.min(1, maxDim / Math.max(origW, origH));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(origW * ratio);
+            canvas.height = Math.round(origH * ratio);
+            const context = canvas.getContext("2d");
+            context.fillStyle = "#fff";
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.78));
+          } catch (error) { reject(error); }
+        };
+        image.onerror = reject;
+        image.src = source;
+      });
+
+      let logoData = null;
+      try { logoData = await toDataUrl(logoAlme); } catch { /* o nome da empresa permanece no cabeçalho */ }
+
+      const todasFotosUnicas = new Map();
+      const todosPaths = [];
+      (dados.itens || []).forEach(env => {
+        (env.itens || []).forEach(item => {
+          (item.fotos_comercial || []).forEach(p => {
+            const key = p?.path || p?.url || p?.name;
+            if (key && !todasFotosUnicas.has(key)) {
+              todasFotosUnicas.set(key, p);
+              if (p?.path && !p?.url) todosPaths.push(p.path);
+            }
+          });
+        });
+      });
+
+      const signedUrlsMap = new Map();
+      if (todosPaths.length > 0) {
+        const { data: signedList } = await supabase.storage
+          .from("memorial-fotos")
+          .createSignedUrls(todosPaths, 1800);
+        (signedList || []).forEach(entry => {
+          if (entry?.path && entry?.signedUrl) {
+            signedUrlsMap.set(entry.path, entry.signedUrl);
           }
         });
-        y = top + rowHeight;
       }
-      y += 6;
-    }
 
-    const pages = pdf.getNumberOfPages();
-    for (let page = 1; page <= pages; page += 1) {
-      pdf.setPage(page);
-      pdf.setDrawColor(colors.border);
-      pdf.setLineWidth(.35);
-      pdf.line(margin, pageHeight - 8, pageWidth - margin, pageHeight - 8);
-      pdf.setTextColor(colors.gray);
-      pdf.setFont("helvetica", "normal");
-      pdf.setFontSize(7);
-      pdf.text("ALME MARCENARIA  ·  MEMORIAL DESCRITIVO", margin, pageHeight - 3);
-      pdf.text("Página " + page + " de " + pages, pageWidth - margin, pageHeight - 3, { align: "right" });
+      const photoCache = new Map();
+      await Promise.all(
+        Array.from(todasFotosUnicas.entries()).map(async ([key, photo]) => {
+          const url = photo.url || (photo.path ? signedUrlsMap.get(photo.path) : null);
+          if (!url) return;
+          try {
+            const image = await normalizeImage(await toDataUrl(url));
+            photoCache.set(key, image);
+          } catch { /* ignora foto inválida */ }
+        })
+      );
+
+
+      const desenharTopo = (mostrarDadosCliente = false) => {
+        pdf.setFillColor(colors.brown);
+        pdf.rect(0, 0, pageWidth, 23, "F");
+        if (logoData) {
+          try { pdf.addImage(logoData, "PNG", margin, 4, 15, 15); } catch { /* logo opcional */ }
+        }
+        pdf.setTextColor(255, 255, 255);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(13);
+        pdf.text("ALME MARCENARIA", margin + 19, 11.5);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(6.5);
+        pdf.text("MARCENARIA SOB MEDIDA", margin + 19, 16);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(8.5);
+        pdf.text("MEMORIAL DESCRITIVO", pageWidth - margin, 9.5, { align: "right" });
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(7);
+
+        if (mostrarDadosCliente) {
+          pdf.setFillColor(colors.stripe);
+          pdf.setDrawColor(colors.border);
+          pdf.setLineWidth(.35);
+          pdf.roundedRect(margin, 26, tableWidth, 16, 2, 2, "FD");
+
+          const metadeLargura = tableWidth / 2;
+          const fields = [
+            { label: "CLIENTE", value: dados.cliente || "—", x: margin + 4, width: metadeLargura - 10 },
+            { label: "VENDEDOR", value: dados.vendedor || "—", x: margin + metadeLargura + 4, width: metadeLargura - 10 }
+          ];
+
+          fields.forEach(field => {
+            pdf.setTextColor(colors.gray);
+            pdf.setFont("helvetica", "bold");
+            pdf.setFontSize(5.8);
+            pdf.text(field.label, field.x, 31);
+            pdf.setTextColor(colors.text);
+            pdf.setFont("helvetica", "normal");
+            pdf.setFontSize(7.2);
+            pdf.text(pdf.splitTextToSize(field.value, field.width), field.x, 37);
+          });
+
+          pdf.setDrawColor(colors.line);
+          pdf.line(margin + metadeLargura, 29, margin + metadeLargura, 39);
+          y = 48;
+        } else {
+          y = 29;
+        }
+      };
+
+      const desenharCabecalho = () => {
+        const labels = ["QTD", "DESCRIÇÃO DO ITEM", "DESCRIÇÃO DOS ITENS"];
+        pdf.setFillColor(colors.dark);
+        pdf.rect(margin, y, tableWidth, 10, "F");
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(6.8);
+        pdf.setTextColor(255, 255, 255);
+        labels.forEach((label, index) => {
+          pdf.text(label, index === 0 ? xs[index] + widths[index] / 2 : xs[index] + 4, y + 6.4, { align: index === 0 ? "center" : "left" });
+        });
+        pdf.setDrawColor(colors.dark);
+        pdf.setLineWidth(.25);
+        for (let index = 1; index < xs.length; index += 1) pdf.line(xs[index], y, xs[index], y + 10);
+        y += 10;
+      };
+
+      const desenharAmbiente = (environment, index) => {
+        pdf.setFillColor(colors.beige);
+        pdf.setDrawColor(colors.border);
+        pdf.roundedRect(margin, y, tableWidth, 9, 2, 2, "FD");
+        pdf.setFillColor(colors.gold);
+        pdf.circle(margin + 6.5, y + 4.5, 2.6, "F");
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(6.5);
+        pdf.setTextColor(255, 255, 255);
+        pdf.text(String(index + 1).padStart(2, "0"), margin + 6.5, y + 4.9, { align: "center" });
+        pdf.setFontSize(8.2);
+        pdf.setTextColor(colors.brown);
+        pdf.text(environment.nome || "Ambiente", margin + 12, y + 5.8);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(6.5);
+        pdf.setTextColor(colors.gray);
+        pdf.text(String((environment.itens || []).length) + " item(ns)", pageWidth - margin - 4, y + 5.7, { align: "right" });
+        y += 12;
+        desenharCabecalho();
+      };
+
+      const novaPagina = (environment, index) => {
+        pdf.addPage();
+        desenharTopo(false);
+        desenharAmbiente(environment, index);
+      };
+
+      desenharTopo(true);
+      for (const [environmentIndex, environment] of (dados.itens || []).entries()) {
+        if (y + 24 > pageHeight - 12) {
+          pdf.addPage();
+          desenharTopo(false);
+        }
+        desenharAmbiente(environment, environmentIndex);
+        for (const [itemIndex, item] of (environment.itens || []).entries()) {
+          const photosUnique = [...(item.fotos_comercial || [])].filter((photo, index, all) => {
+            const key = photo.path || photo.url || photo.name;
+            return key && all.findIndex(other => (other.path || other.url || other.name) === key) === index;
+          });
+          const photos = photosUnique.map(photo => photoCache.get(photo.path || photo.url || photo.name)).filter(Boolean);
+
+
+          pdf.setFont("helvetica", "bold");
+          pdf.setFontSize(8);
+          const itemLines = pdf.splitTextToSize(
+            formatarDescricaoItem(item),
+            widths[1] - 9
+          );
+          pdf.setFont("helvetica", "normal");
+          pdf.setFontSize(7.7);
+          const descriptionLines = pdf.splitTextToSize(String(item.descricao_comercial || "—"), widths[2] - 8);
+          const maxRow = pageHeight - 82;
+          const descriptionTextHeight = descriptionLines.length * 3.6 + 10;
+          const photoRows = Math.ceil(photos.length / 2);
+          const photoBoxHeight = photoRows ? Math.max(22, Math.min(44, (maxRow - descriptionTextHeight - 12) / photoRows - 5)) : 0;
+          const photoAreaHeight = photoRows ? photoRows * (photoBoxHeight + 5) : 0;
+          const itemTextHeight = itemLines.length * 3.7 + 12;
+          const rowHeight = Math.min(maxRow, Math.max(29, itemTextHeight, descriptionTextHeight + photoAreaHeight));
+          if (y + rowHeight > pageHeight - 11) novaPagina(environment, environmentIndex);
+
+          const top = y;
+          pdf.setFillColor(itemIndex % 2 === 0 ? colors.white : colors.stripe);
+          pdf.rect(margin, top, tableWidth, rowHeight, "F");
+          pdf.setDrawColor(colors.border);
+          pdf.setLineWidth(.25);
+          pdf.rect(margin, top, tableWidth, rowHeight, "S");
+          pdf.setDrawColor(colors.line);
+          pdf.line(xs[1], top + 2, xs[1], top + rowHeight - 2);
+          pdf.line(xs[2], top + 2, xs[2], top + rowHeight - 2);
+
+          pdf.setFillColor(colors.beige);
+          pdf.setFillColor(colors.beige);
+          pdf.roundedRect(xs[0] + 2.5, top + rowHeight / 2 - 4.5, widths[0] - 5, 9, 3, 3, "F");
+          pdf.setTextColor(colors.brown);
+          pdf.setFont("helvetica", "bold");
+          pdf.setFontSize(8);
+          pdf.text(String(item.quantidade ?? "—"), xs[0] + widths[0] / 2, top + rowHeight / 2 + 1, { align: "center" });
+
+          pdf.setTextColor(colors.text);
+          pdf.setFont("helvetica", "bold");
+          pdf.setFontSize(8);
+          pdf.text(itemLines[0] || "Item", xs[1] + 4, top + 7);
+          pdf.setFont("helvetica", "normal");
+          pdf.setFontSize(7.2);
+          if (itemLines.length > 1) {
+            pdf.text(itemLines.slice(1, Math.max(2, Math.floor((rowHeight - 10) / 3.7))), xs[1] + 4, top + 12);
+          }
+
+          pdf.setTextColor(colors.text);
+          pdf.setFont("helvetica", "normal");
+          pdf.setFontSize(7.7);
+          const maxTextLines = Math.max(1, Math.floor((rowHeight - photoAreaHeight - 8) / 3.6));
+          pdf.text(descriptionLines.slice(0, maxTextLines), xs[2] + 5, top + 7);
+
+          const imageWidth = (widths[2] - 14) / 2;
+          photos.forEach((imageData, photoIndex) => {
+            const imageRow = Math.floor(photoIndex / 2);
+            const imageColumn = photoIndex % 2;
+            const boxY = top + descriptionTextHeight + imageRow * (photoBoxHeight + 5);
+            if (boxY + photoBoxHeight > top + rowHeight - 2) return;
+            try {
+              const props = pdf.getImageProperties(imageData);
+              const scale = Math.min(imageWidth / props.width, photoBoxHeight / props.height);
+              const drawWidth = props.width * scale;
+              const drawHeight = props.height * scale;
+              const boxX = xs[2] + 5 + imageColumn * (imageWidth + 5);
+              pdf.setFillColor(255, 255, 255);
+              pdf.setDrawColor(colors.border);
+              pdf.roundedRect(boxX, boxY, imageWidth, photoBoxHeight, 2, 2, "FD");
+              pdf.addImage(imageData, "JPEG", boxX + 1.5 + (imageWidth - 3 - drawWidth) / 2, boxY + 1.5 + (photoBoxHeight - 3 - drawHeight) / 2, Math.min(drawWidth, imageWidth - 3), Math.min(drawHeight, photoBoxHeight - 3));
+            } catch {
+              // Uma foto inválida não interrompe a exportação do memorial.
+            }
+          });
+          y = top + rowHeight;
+        }
+        y += 6;
+      }
+
+      const pages = pdf.getNumberOfPages();
+      for (let page = 1; page <= pages; page += 1) {
+        pdf.setPage(page);
+        pdf.setDrawColor(colors.border);
+        pdf.setLineWidth(.35);
+        pdf.line(margin, pageHeight - 8, pageWidth - margin, pageHeight - 8);
+        pdf.setTextColor(colors.gray);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(7);
+        pdf.text("ALME MARCENARIA  ·  MEMORIAL DESCRITIVO", margin, pageHeight - 3);
+        pdf.text("Página " + page + " de " + pages, pageWidth - margin, pageHeight - 3, { align: "right" });
+      }
+      pdf.save("memorial-" + fileSlug(dados.nome_orcamento) + "-v" + String(dados.numero || 1) + ".pdf");
+    } catch (error) {
+      setErro(errText(error));
+    } finally {
+      setExportandoPdf(false);
     }
-    pdf.save("memorial-" + fileSlug(dados.nome_orcamento) + "-v" + String(dados.numero || 1) + ".pdf");
   };
+
 
   const voltar = () => { setSelecionado(null); setVersao(null); setDados(null); setErro(""); setSucesso(""); };
 
   return <main className="memorial-page">
     <header className="memorial-top"><div><span className="memorial-eyebrow">PAINEL ADMINISTRATIVO · COMERCIAL</span><h1>Memorial descritivo</h1><p>Organize as especificações por ambiente e acompanhe cada versão do projeto.</p></div>{dados && <button className="memorial-button memorial-button--ghost" onClick={voltar}><FiArrowLeft /> Voltar à lista</button>}</header>
     {erro && <div className="memorial-alert memorial-alert--error" role="alert">{erro}<button onClick={() => setErro("")} aria-label="Fechar"><FiX /></button></div>}{sucesso && <div className="memorial-alert memorial-alert--success">{sucesso}<button onClick={() => setSucesso("")} aria-label="Fechar"><FiX /></button></div>}
-    {!dados ? <section className="memorial-list-panel"><div className="memorial-list-toolbar"><div><h2>Memoriais cadastrados</h2><p>{itensVisiveis.length} de {memoriais.length} projeto(s)</p></div><div className="memorial-list-controls"><label className="memorial-search"><FiSearch /><input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar orçamento ou cliente" /></label><label className="memorial-status-filter"><span>Status</span><select value={statusFiltro} onChange={e => setStatusFiltro(e.target.value)}><option value="">Todos</option>{STATUSES.map(status => <option key={status} value={status}>{status}</option>)}</select></label></div></div>
+    {!dados ? <section className="memorial-list-panel">
+      <div className="memorial-tabs">
+        <button
+          type="button"
+          className={`memorial-button ${abaLista === "ativos" ? "memorial-button--primary" : "memorial-button--ghost"}`}
+          onClick={() => setAbaLista("ativos")}
+        >
+          Em andamento ({memoriais.filter(m => !m.concluido).length})
+        </button>
+        <button
+          type="button"
+          className={`memorial-button ${abaLista === "concluidos" ? "memorial-button--primary" : "memorial-button--ghost"}`}
+          onClick={() => setAbaLista("concluidos")}
+        >
+          Concluídos ({memoriais.filter(m => Boolean(m.concluido)).length})
+        </button>
+      </div>
+
+      <div className="memorial-list-toolbar">
+        <div>
+          <h2>{abaLista === "concluidos" ? "Memoriais concluídos" : "Memoriais cadastrados"}</h2>
+          <p>{itensVisiveis.length} projeto(s)</p>
+        </div>
+        <div className="memorial-list-controls">
+          <label className="memorial-search"><FiSearch /><input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar orçamento ou cliente" /></label>
+          <label className="memorial-status-filter"><span>Status</span><select value={statusFiltro} onChange={e => setStatusFiltro(e.target.value)}><option value="">Todos</option>{STATUSES.map(status => <option key={status} value={status}>{status}</option>)}</select></label>
+        </div>
+      </div>
+
       {loading ? <div className="memorial-empty">Carregando memoriais…</div> : <>
-        {itensVisiveis.length > 0 ? <div className="memorial-table-wrap"><table className="memorial-list-table"><thead><tr><th>Orçamento</th><th>Cliente</th><th>Versão atual</th><th>Status</th><th>Atualizado</th><th>Ações</th></tr></thead><tbody>{itensVisiveis.map(m => { const latest = obterUltimaVersao(m); return <tr key={m.id}><td><strong>{m.nome_orcamento}</strong><small>{m.codigo_orcamento || "Sem código"}</small></td><td>{m.cliente || "—"}</td><td>v{latest?.numero || "—"}</td><td><span className={`memorial-status memorial-status--${fileSlug(latest?.status)}`}>{latest?.status || "Sem versão"}</span></td><td>{latest?.updated_at ? new Date(latest.updated_at).toLocaleDateString("pt-BR") : "—"}</td><td className="memorial-actions"><button title="Abrir e editar" onClick={() => carregarMemorial(m)}><FiEdit2 /></button><button title="Excluir" onClick={() => excluir(m)}><FiTrash2 /></button></td></tr>; })}</tbody></table></div> : <div className="memorial-empty"><FiBookOpen /><strong>{memoriais.length ? "Nenhum memorial corresponde à busca ou ao status" : "Nenhum memorial criado"}</strong><span>Escolha um orçamento ganho abaixo para começar.</span></div>}
+        {itensVisiveis.length > 0 ? <div className="memorial-table-wrap"><table className="memorial-list-table"><thead><tr><th>Orçamento</th><th>Cliente</th><th>Versão atual</th><th>Status</th><th>Atualizado</th><th>Ações</th></tr></thead><tbody>{itensVisiveis.map(m => { const latest = obterUltimaVersao(m); return <tr key={m.id}><td><strong>{m.nome_orcamento}</strong><small>{m.codigo_orcamento || "Sem código"}</small></td><td>{m.cliente || "—"}</td><td>v{latest?.numero || "—"}</td><td><span className={`memorial-status memorial-status--${fileSlug(latest?.status)}`}>{latest?.status || "Sem versão"}</span></td><td>{latest?.updated_at ? new Date(latest.updated_at).toLocaleDateString("pt-BR") : "—"}</td><td className="memorial-actions">
+  <button
+    type="button"
+    title={m.concluido ? "Desconcluir memorial" : "Concluir memorial"}
+    onClick={() => alternarConcluido(m)}
+  >
+    {m.concluido ? <FiRotateCcw /> : <FiCheck />}
+  </button>
+  <button type="button" title="Abrir e editar" onClick={() => carregarMemorial(m)}>
+    <FiEdit2 />
+  </button>
+  <button type="button" title="Excluir" onClick={() => excluir(m)}>
+    <FiTrash2 />
+  </button>
+</td>
+</tr>; })}</tbody></table></div> : <div className="memorial-empty"><FiBookOpen /><strong>{memoriais.length ? "Nenhum memorial corresponde à busca ou ao status" : "Nenhum memorial criado"}</strong><span>Escolha um orçamento ganho abaixo para começar.</span></div>}
         <div className="memorial-quotes">
           <div className="memorial-quotes-heading">
             <div><h3>Criar a partir de um orçamento ganho</h3><p>O memorial será iniciado a partir da versão mais recente do orçamento.</p></div>
@@ -586,7 +718,18 @@ const carregarMemorial = async (memorial, versionId = null) => {
         </div>
       </>}
     </section> : <section className="memorial-editor"><div className="memorial-summary"><div><span className="memorial-eyebrow">ORÇAMENTO {dados.codigo_orcamento || ""}</span><h2>{dados.nome_orcamento}</h2><p>Cliente: <b>{dados.cliente || "—"}</b> <span>·</span> Assistente: <b>{dados.assistente || "—"}</b> <span>·</span> Vendedor: <b>{dados.vendedor || "—"}</b></p></div><div className="memorial-version-control"><label>Versão<select value={versao?.id || "draft"} onChange={e => carregarMemorial(selecionado, e.target.value)} disabled={!selecionado}><option value="draft">{dados.numero ? `Nova versão ${dados.numero}` : "Nova versão"}</option>{versoes.map(v => <option key={v.id} value={v.id}>v{v.numero} · {v.status}</option>)}</select></label>{selecionado && <button className="memorial-button memorial-button--ghost" onClick={novaVersao}><FiCopy /> Criar versão</button>}</div></div>
-      <div className="memorial-status-bar"><label>Status<select value={dados.status || STATUSES[0]} onChange={e => setDados({ ...dados, status: e.target.value })}>{STATUSES.map(s => <option key={s}>{s}</option>)}</select></label><div className="memorial-toolbar"><button className="memorial-button memorial-button--ghost" onClick={exportarPdf}><FiDownload /> Exportar PDF</button><button className="memorial-button memorial-button--primary" disabled={salvando} onClick={salvar}><FiSave /> {salvando ? "Salvando…" : "Salvar versão"}</button></div></div>
+      <div className="memorial-status-bar"><label>Status<select value={dados.status || STATUSES[0]} onChange={e => setDados({ ...dados, status: e.target.value })}>{STATUSES.map(s => <option key={s}>{s}</option>)}</select></label><div className="memorial-toolbar"><button
+  type="button"
+  className="memorial-button memorial-button--ghost"
+  disabled={exportandoPdf || salvando}
+  onClick={exportarPdf}
+>
+  <FiDownload />{" "}
+  {exportandoPdf
+    ? (salvando ? "Salvando memorial…" : "Baixando PDF…")
+    : "Exportar PDF"}
+</button>
+<button className="memorial-button memorial-button--primary" disabled={salvando} onClick={salvar}><FiSave /> {salvando ? "Salvando…" : "Salvar versão"}</button></div></div>
       {(dados.itens || []).map((ambiente, ai) => <section className="memorial-environment" key={`${ambiente.id}-${ai}`}>
         <div className="memorial-environment-title"><span>{String(ai + 1).padStart(2, "0")}</span><h3>{ambiente.nome}</h3><small>{ambiente.itens.length} item(ns)</small></div>
         <div className="memorial-fill-table-scroll"><table className="memorial-fill-table"><colgroup><col className="memorial-col-qty"/><col className="memorial-col-item"/><col className="memorial-col-value"/><col className="memorial-col-description"/><col className="memorial-col-description"/></colgroup>
