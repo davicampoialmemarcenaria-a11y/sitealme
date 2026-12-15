@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { FiArrowLeft, FiImage, FiMessageCircle, FiMessageSquare, FiRefreshCw, FiSave, FiSend, FiSearch, FiX } from "react-icons/fi";
+import { FiArrowLeft, FiCheck, FiCheckCircle, FiImage, FiMessageCircle, FiMessageSquare, FiRefreshCw, FiSave, FiSend, FiSearch, FiX } from "react-icons/fi";
+
 import { supabase } from "../../../../services/supabase";
 import { useAuth } from "../../../../contexts/AuthContext";
 import "./Memorialprod.scss";
@@ -40,8 +41,12 @@ function FotosDoItem({ fotos = [], editavel = false, aoRemover }) {
 }
 
 export default function Memorialprod() {
-  const { user, role } = useAuth();
-  const admin = role === "Administrativo Geral";
+    const { user, role, abasPermitidas } = useAuth();
+  const admin =
+    role === "Administrativo Geral" ||
+    role === "producao" ||
+    (Array.isArray(abasPermitidas) && abasPermitidas.includes("admin_producao_memorial"));
+
   const [memoriais, setMemoriais] = useState([]);
   const [busca, setBusca] = useState("");
   const [selecionado, setSelecionado] = useState(null);
@@ -58,6 +63,16 @@ export default function Memorialprod() {
   const [enviandoFotos, setEnviandoFotos] = useState(false);
   const [modoEdicao, setModoEdicao] = useState(false);
   const [comentarioAberto, setComentarioAberto] = useState(null);
+
+    const [popupSalvo, setPopupSalvo] = useState("");
+  const [salvandoItemKey, setSalvandoItemKey] = useState(null);
+
+  const exibirPopupSalvo = (mensagem = "Alterações salvas com sucesso!") => {
+    setPopupSalvo(mensagem);
+    window.setTimeout(() => {
+      setPopupSalvo(prev => (prev === mensagem ? "" : prev));
+    }, 3000);
+  };
 
   const carregarLista = useCallback(async () => {
     setLoading(true); setErro("");
@@ -131,28 +146,75 @@ export default function Memorialprod() {
     atualizarFotos(ambienteIndex, itemIndex, campo, atuais => atuais.filter(item => (item?.path || item?.url || item?.name) !== (foto?.path || foto?.url || foto?.name)));
   };
 
-  const salvarEdicoes = async () => {
+  const salvarEdicoes = async (itensParaSalvar = itensEditados, mensagemSucesso = "Memorial salvo com sucesso!", itemKeyAlvo = null) => {
     if (!admin || !versao || !selecionado) return;
-    setSaving(true); setErro("");
-    const { data: maisRecente, error: erroVersao } = await supabase.from("memorial_versoes")
-      .select("id,numero,status,itens,updated_at,created_at,atualizado_por")
-      .eq("memorial_id", selecionado.id).order("numero", { ascending: false }).limit(1).maybeSingle();
-    if (erroVersao) { setErro(erroTexto(erroVersao)); setSaving(false); return; }
-    if (!maisRecente || maisRecente.status !== STATUS_APROVADO) {
-      setErro("Este memorial não possui mais uma versão aprovada para edição.");
-      setSelecionado(null); setVersao(null); setSaving(false); await carregarLista(); return;
+    if (itemKeyAlvo) setSalvandoItemKey(itemKeyAlvo);
+    else setSaving(true);
+    setErro("");
+
+    try {
+      const { data: maisRecente, error: erroVersao } = await supabase.from("memorial_versoes")
+        .select("id,numero,status")
+        .eq("memorial_id", selecionado.id)
+        .order("numero", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (erroVersao) {
+        setErro(erroTexto(erroVersao));
+        return;
+      }
+      if (!maisRecente || maisRecente.status !== STATUS_APROVADO) {
+        setErro("Este memorial não possui mais uma versão aprovada para edição.");
+        setSelecionado(null);
+        setVersao(null);
+        await carregarLista();
+        return;
+      }
+      if (maisRecente.id !== versao.id) {
+        setModoEdicao(false);
+        setErro(`Uma versão mais recente (v${maisRecente.numero}) foi aprovada no Comercial. Clique em Atualizar antes de salvar.`);
+        return;
+      }
+
+      const { data, error } = await supabase.from("memorial_versoes")
+        .update({ itens: itensParaSalvar, atualizado_por: user.id })
+        .eq("id", versao.id)
+        .eq("memorial_id", selecionado.id)
+        .select("id,numero,status,itens,updated_at,created_at,atualizado_por")
+        .single();
+
+      if (error) {
+        setErro(erroTexto(error));
+      } else {
+        setVersao(data);
+        setItensEditados(structuredClone(data.itens || []));
+        setMemoriais(prev => prev.map(m =>
+          m.id === selecionado.id ? { ...m, ultima: data, updated_at: data.updated_at } : m
+        ));
+        exibirPopupSalvo(mensagemSucesso);
+      }
+    } finally {
+      setSaving(false);
+      setSalvandoItemKey(null);
     }
-    if (maisRecente.id !== versao.id) {
-      setVersao(maisRecente); setItensEditados(structuredClone(maisRecente.itens || [])); setModoEdicao(false);
-      setErro(`Uma versão mais recente (v${maisRecente.numero}) foi aprovada no Comercial. Carreguei essa versão; confira as alterações antes de salvar.`);
-      setSaving(false); await carregarLista(); return;
-    }
-    const { data, error } = await supabase.from("memorial_versoes").update({ itens: itensEditados, atualizado_por: user.id })
-      .eq("id", versao.id).eq("memorial_id", selecionado.id).select("id,numero,status,itens,updated_at,created_at,atualizado_por").single();
-    if (error) setErro(erroTexto(error));
-    else { setVersao(data); setItensEditados(structuredClone(data.itens || [])); await carregarLista(); }
-    setSaving(false);
   };
+
+  const confirmarItemOk = async (ambienteIndex, itemIndex, itemKey) => {
+    const proximosItens = itensEditados.map((ambiente, ai) =>
+      ai !== ambienteIndex
+        ? ambiente
+        : {
+            ...ambiente,
+            itens: (ambiente.itens || []).map((it, ii) =>
+              ii !== itemIndex ? it : { ...it, conferido_producao: true }
+            )
+          }
+    );
+    setItensEditados(proximosItens);
+    await salvarEdicoes(proximosItens, "Item confirmado e salvo!", itemKey);
+  };
+
 
   const enviarComentario = async ({ itemId, parentId = null, texto }) => {
     const clean = texto.trim();
@@ -211,6 +273,31 @@ export default function Memorialprod() {
       }}><FiRefreshCw /> Atualizar</button>
     </header>
     {erro && <div className="mp-alert" role="alert">{erro}</div>}
+        {popupSalvo && (
+      <div
+        role="status"
+        style={{
+          position: "fixed",
+          bottom: "24px",
+          right: "24px",
+          zIndex: 9999,
+          display: "flex",
+          alignItems: "center",
+          gap: "10px",
+          padding: "14px 20px",
+          borderRadius: "12px",
+          background: "#166534",
+          color: "#ffffff",
+          fontWeight: 700,
+          fontSize: "13px",
+          boxShadow: "0 14px 34px rgba(0, 0, 0, 0.22)"
+        }}
+      >
+        <FiCheckCircle style={{ fontSize: "18px", flexShrink: 0 }} />
+        <span>{popupSalvo}</span>
+      </div>
+    )}
+
 
     {!selecionado ? <section className="mp-panel">
       <div className="mp-toolbar"><div><h2>Memoriais para produção</h2><p>{memoriaisFiltrados.length} memorial(is) aprovado(s)</p></div>
@@ -232,15 +319,17 @@ export default function Memorialprod() {
         <div><span className="mp-eyebrow">VISUALIZAÇÃO</span><h3>{modoEdicao ? "Edição do memorial" : "Resumo do memorial"}</h3><p>{modoEdicao ? "Edite as descrições e salve esta versão." : "Tabela consolidada por ambiente. Passe o mouse ou clique na bolinha para abrir os comentários do item."}</p></div>
         {admin && <div className="mp-summary-actions">
           <button className={`mp-button ${modoEdicao ? "mp-button--light" : "mp-button--primary"}`} type="button" onClick={() => setModoEdicao(value => !value)}>{modoEdicao ? "Voltar ao resumo" : "Editar memorial"}</button>
-          {modoEdicao && <button className="mp-button mp-button--primary" type="button" disabled={!alterouItens || saving || enviandoFotos} onClick={salvarEdicoes}><FiSave /> {saving ? "Salvando…" : enviandoFotos ? "Enviando foto…" : "Salvar alterações"}</button>}
+                    {modoEdicao && <button className="mp-button mp-button--primary" type="button" disabled={saving || enviandoFotos} onClick={() => salvarEdicoes()}><FiSave /> {saving ? "Salvando…" : enviandoFotos ? "Enviando foto…" : alterouItens ? "Salvar alterações" : "Salvo"}</button>}
+
         </div>}
       </div>
       <div className="mp-environments">{(itensEditados || []).map((ambiente, ai) => <section className="mp-environment" key={ambiente.id || ai}>
         <div className="mp-environment-title"><span>{String(ai + 1).padStart(2,"0")}</span><h3>{ambiente.nome || `Ambiente ${ai + 1}`}</h3><small>{(ambiente.itens || []).length} itens</small></div>
-        <div className="mp-table-scroll"><table className="mp-summary-table"><thead><tr>
+                <div className="mp-table-scroll"><table className="mp-summary-table"><thead><tr>
           <th className="mp-col-qty">QTD</th><th>AMBIENTE / DESCRIÇÃO DO ITEM</th><th className="mp-col-value">VALOR MEMORIAL</th>
-          <th>DESCRIÇÃO DOS ITENS</th><th>DESCRIÇÃO DOS ITENS PARA MEMORIAL INTERNO</th>
+          <th>DESCRIÇÃO DOS ITENS</th><th>DESCRIÇÃO DOS ITENS PARA MEMORIAL INTERNO</th><th>DESCRIÇÃO DO PROJETISTA</th>
         </tr></thead><tbody>{(ambiente.itens || []).map((item, ii) => {
+
           const itemKey = chaveItem(item); const comments = porItem[itemKey] || []; const roots = comments.filter(c => !c.parent_id);
           const aberto = comentarioAberto === itemKey;
           return <Fragment key={itemKey}>
@@ -257,11 +346,40 @@ export default function Memorialprod() {
               <td><div className="mp-table-description">{admin && modoEdicao ? <textarea rows={4} value={item.descricao_comercial || ""} onChange={e => alterarDescricao(ai,ii,"descricao_comercial",e.target.value)} placeholder="Descrição comercial do item" /> : <p>{item.descricao_comercial || "—"}</p>}
                 {admin && modoEdicao && <label className="mp-photo-upload"><FiImage />{enviandoFotos ? "Enviando foto…" : "Adicionar fotos"}<input type="file" accept="image/*" multiple disabled={enviandoFotos} onChange={e => { adicionarFotos(ai,ii,"fotos_comercial",e.target.files); e.target.value = ""; }} /></label>}
                 <FotosDoItem fotos={item.fotos_comercial || []} editavel={admin && modoEdicao} aoRemover={foto => removerFoto(ai,ii,"fotos_comercial",foto)} /></div></td>
-              <td><div className="mp-table-description">{admin && modoEdicao ? <textarea rows={4} value={item.descricao_coordenador || ""} onChange={e => alterarDescricao(ai,ii,"descricao_coordenador",e.target.value)} placeholder="Descrição interna do coordenador" /> : <p>{item.descricao_coordenador || "—"}</p>}
+                          <td><div className="mp-table-description">{admin && modoEdicao ? <textarea rows={4} value={item.descricao_coordenador || ""} onChange={e => alterarDescricao(ai,ii,"descricao_coordenador",e.target.value)} placeholder="Descrição interna do coordenador" /> : <p>{item.descricao_coordenador || "—"}</p>}
                 {admin && modoEdicao && <label className="mp-photo-upload"><FiImage />{enviandoFotos ? "Enviando foto…" : "Adicionar fotos"}<input type="file" accept="image/*" multiple disabled={enviandoFotos} onChange={e => { adicionarFotos(ai,ii,"fotos_coordenador",e.target.files); e.target.value = ""; }} /></label>}
                 <FotosDoItem fotos={item.fotos_coordenador || []} editavel={admin && modoEdicao} aoRemover={foto => removerFoto(ai,ii,"fotos_coordenador",foto)} /></div></td>
+                           <td><div className="mp-table-description">{admin && modoEdicao ? <textarea rows={4} value={item.descricao_projetista || ""} onChange={e => alterarDescricao(ai,ii,"descricao_projetista",e.target.value)} placeholder="Descrição do projetista" /> : <p>{item.descricao_projetista || "—"}</p>}
+                {admin && modoEdicao && (
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", marginTop: "8px" }}>
+                    <label className="mp-photo-upload" style={{ marginTop: 0 }}><FiImage />{enviandoFotos ? "Enviando foto…" : "Adicionar fotos"}<input type="file" accept="image/*" multiple disabled={enviandoFotos} onChange={e => { adicionarFotos(ai,ii,"fotos_projetista",e.target.files); e.target.value = ""; }} /></label>
+                    <button
+                      type="button"
+                      disabled={salvandoItemKey === itemKey || saving || enviandoFotos}
+                      onClick={() => confirmarItemOk(ai, ii, itemKey)}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "5px",
+                        padding: "6px 12px",
+                        borderRadius: "7px",
+                        border: "none",
+                        background: item.conferido_producao ? "#166534" : "#4b2108",
+                        color: "#fff",
+                        fontSize: "11px",
+                        fontWeight: 800,
+                        cursor: "pointer"
+                      }}
+                    >
+                      <FiCheck /> {salvandoItemKey === itemKey ? "Salvando…" : item.conferido_producao ? "OK (Salvo)" : "OK"}
+                    </button>
+                  </div>
+                )}
+                <FotosDoItem fotos={item.fotos_projetista || []} editavel={admin && modoEdicao} aoRemover={foto => removerFoto(ai,ii,"fotos_projetista",foto)} /></div></td>
+
             </tr>
-            <tr className={`mp-comment-panel-row ${aberto ? "is-open" : ""}`}><td colSpan={5}><section className="mp-inline-comments">
+            <tr className={`mp-comment-panel-row ${aberto ? "is-open" : ""}`}><td colSpan={6}><section className="mp-inline-comments">
+
               <header><div><FiMessageSquare /><strong>Comentários do item</strong><span>{comments.length}</span></div><button type="button" onClick={() => setComentarioAberto(null)} aria-label="Fechar comentários"><FiX /></button></header>
               {roots.length ? <div className="mp-thread">{roots.map(comment => <article className="mp-comment" key={comment.id}>
                 <div className="mp-avatar">{perfilAutor(comment.autor_id).trim().charAt(0).toUpperCase()}</div><div className="mp-comment-body"><div className="mp-comment-author"><strong>{perfilAutor(comment.autor_id)}</strong><time>{dataHora(comment.created_at)}</time></div><p>{comment.texto}</p>

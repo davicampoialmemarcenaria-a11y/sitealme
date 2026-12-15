@@ -694,3 +694,100 @@
 
 
 }
+/* =====================================================
+   RECUAR E EXPANDIR SIDEBAR (FLEXBOX + TELA CHEIA)
+===================================================== */
+
+.admin__logo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.admin__collapse-btn {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-size: 17px;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.2s ease;
+
+    &:hover {
+        background: rgba(255, 255, 255, 0.2);
+    }
+}
+
+.admin__expand-floating-btn {
+    position: fixed;
+    top: 18px;
+    left: 14px;
+    z-index: 1200;
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #d8c7b5;
+    border-radius: 10px;
+    background: #4b2108;
+    color: #fff;
+    font-size: 18px;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(75, 33, 8, 0.22);
+    transition: transform 0.2s ease, background 0.2s ease;
+
+    &:hover {
+        background: #321505;
+        transform: translateX(2px);
+    }
+}
+
+@media (min-width: 769px) {
+    .admin__sidebar {
+        transition: width 0.25s ease, min-width 0.25s ease, padding 0.25s ease, opacity 0.2s ease;
+    }
+
+    .admin__content {
+        transition: padding 0.25s ease;
+    }
+
+    .admin__sidebar.recuada {
+        width: 0 !important;
+        min-width: 0 !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        opacity: 0;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    .admin.recuada .admin__content {
+        padding: 36px 28px 40px 64px !important;
+    }
+
+    .admin.recuada .admin__content > *,
+    .admin.recuada .admin__content section,
+    .admin.recuada .admin__content main,
+    .admin.recuada .admin__content [class*="-page"],
+    .admin.recuada .admin__content [class*="-container"],
+    .admin.recuada .admin__content [class*="-wrapper"],
+    .admin.recuada .admin__content [class*="-content"] {
+        max-width: 100% !important;
+        width: 100% !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .admin__collapse-btn,
+    .admin__expand-floating-btn {
+        display: none;
+    }
+}

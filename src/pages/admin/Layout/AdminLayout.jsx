@@ -6,6 +6,8 @@ import {
 } from "react-router-dom";
 
 import { useAuth } from "../../../contexts/AuthContext";
+import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
+
 import { supabase } from "../../../services/supabase";
 import { useEffect, useState } from "react";
 import "./AdminLayout.scss";
@@ -21,6 +23,8 @@ export default function AdminLayout() {
     const location = useLocation();
 
     const [menuAberto, setMenuAberto] = useState(false);
+    const [sidebarRecuada, setSidebarRecuada] = useState(false);
+
     const [nomeUsuario, setNomeUsuario] = useState("");
     const [abasPermitidas, setAbasPermitidas] = useState(null);
 
@@ -110,7 +114,7 @@ export default function AdminLayout() {
     const nomeRole = nomesRoles[role] || "Usuário";
 
     return (
-        <section className="admin">
+        <section className={`admin ${sidebarRecuada ? "recuada" : ""}`}>
             <button
                 className="menu-mobile"
                 onClick={() => setMenuAberto(!menuAberto)}
@@ -119,12 +123,38 @@ export default function AdminLayout() {
                 ☰
             </button>
 
-            <aside className={`admin__sidebar ${menuAberto ? "ativo" : ""}`}>
+            {sidebarRecuada && (
+                <button
+                    type="button"
+                    className="admin__expand-floating-btn"
+                    onClick={() => setSidebarRecuada(false)}
+                    title="Mostrar menu lateral"
+                    aria-label="Mostrar menu lateral"
+                >
+                    <FiChevronRight />
+                </button>
+            )}
+
+            <aside className={`admin__sidebar ${menuAberto ? "ativo" : ""} ${sidebarRecuada ? "recuada" : ""}`}>
                 <div className="admin__top">
                     <div className="admin__logo">
-                        <h2>ALME</h2>
-                        <span>Painel Administrativo</span>
+                        <div>
+                            <h2>ALME</h2>
+                            <span>Painel Administrativo</span>
+                        </div>
+
+                        <button
+                            type="button"
+                            className="admin__collapse-btn"
+                            onClick={() => setSidebarRecuada(true)}
+                            title="Recuar menu"
+                            aria-label="Recuar menu"
+                        >
+                            <FiChevronLeft />
+                        </button>
                     </div>
+
+
 
                     <nav>
                         {/* DASHBOARD */}
