@@ -31,29 +31,105 @@ const ABAS_POR_AMBIENTE = [
         grupo: "ALME MARCENARIA (Admin Padrão)",
         abas: [
             { id: "admin_dashboard", label: "Dashboard" },
-            { id: "admin_comercial", label: "Comercial" },
-            { id: "admin_producao", label: "Produção" },
-            { id: "admin_financeiro", label: "Financeiro" },
-            { id: "admin_marketing", label: "Marketing" },
-            { id: "admin_usuarios", label: "Usuários" }
+            {
+                id: "admin_comercial",
+                label: "Comercial",
+                subsecoes: [
+                    { id: "admin_comercial_precos", label: "Tabela de preços" },
+                    { id: "admin_comercial_cores", label: "Tabela de cores" },
+                    { id: "admin_comercial_funil", label: "Funil de Vendas" },
+                    { id: "admin_comercial_memorial", label: "Memorial Descritivo" }
+                ]
+            },
+            {
+                id: "admin_producao",
+                label: "Produção",
+                subsecoes: [
+                    { id: "admin_producao_esteira", label: "Esteira de Produção" },
+                    { id: "admin_producao_cronograma", label: "Cronograma" },
+                    { id: "admin_producao_inforfi", label: "Informações financeiras" },
+                    { id: "admin_producao_memorial", label: "Memoriais descritivos" },
+                    { id: "admin_producao_fluxo", label: "Fluxo Físico e Financeiro" }
+                ]
+            },
+            {
+                id: "admin_financeiro",
+                label: "Financeiro",
+                subsecoes: [
+                    { id: "admin_financeiro_extratos", label: "Extratos unificados" },
+                    { id: "admin_financeiro_contratos", label: "Contratos" },
+                    { id: "admin_financeiro_custos", label: "Formulário de custos" },
+                    { id: "admin_financeiro_estoque", label: "Estoque" }
+                ]
+            },
+            {
+                id: "admin_marketing",
+                label: "Marketing",
+                subsecoes: [
+                    { id: "admin_marketing_news", label: "News" },
+                    { id: "admin_marketing_projetos", label: "Projetos" }
+                ]
+            },
+            { id: "admin_usuarios", label: "ADM" }
         ]
     },
     {
         grupo: "ALME PROJECT",
         abas: [
             { id: "project_inicio", label: "Início" },
-            { id: "project_comercial", label: "Comercial" },
-            { id: "project_producao", label: "Produção" },
-            { id: "project_financeiro", label: "Financeiro" }
+            {
+                id: "project_comercial",
+                label: "Comercial",
+                subsecoes: [
+                    { id: "project_comercial_funil", label: "Funil de Vendas" }
+                ]
+            },
+            {
+                id: "project_producao",
+                label: "Produção",
+                subsecoes: [
+                    { id: "project_producao_esteira", label: "Esteira de Produção" }
+                ]
+            },
+            {
+                id: "project_financeiro",
+                label: "Financeiro",
+                subsecoes: [
+                    { id: "project_financeiro_contratos", label: "Contratos" },
+                    { id: "project_financeiro_custos", label: "Formulário de Custos" }
+                ]
+            }
         ]
     },
     {
         grupo: "ALME FACTORY",
         abas: [
             { id: "factory_inicio", label: "Painel da Fábrica" },
-            { id: "factory_comercial", label: "Comercial" },
-            { id: "factory_producao", label: "Produção" },
-            { id: "factory_financeiro", label: "Financeiro" }
+            {
+                id: "factory_comercial",
+                label: "Comercial",
+                subsecoes: [
+                    { id: "factory_comercial_funil", label: "Funil de Vendas" }
+                ]
+            },
+            {
+                id: "factory_producao",
+                label: "Produção",
+                subsecoes: [
+                    { id: "factory_producao_esteira", label: "Esteira de Produção" },
+                    { id: "factory_producao_cronograma", label: "Cronograma" },
+                    { id: "factory_producao_estoque", label: "Estoque" },
+                    { id: "factory_producao_custos", label: "Formulário de Custo" }
+                ]
+            },
+            {
+                id: "factory_financeiro",
+                label: "Financeiro",
+                subsecoes: [
+                    { id: "factory_financeiro_contratos", label: "Contratos" },
+                    { id: "factory_financeiro_custos", label: "Formulário de Custos" }
+                ]
+            }
         ]
     }
 ];
@@ -385,21 +461,48 @@ export default function Usuarios() {
         setModal(true);
     }
 
-    function alternarAbaPermitida(abaId) {
+    function alternarAbaPermitida(abaObj) {
+        const subIds = (abaObj.subsecoes || []).map(s => s.id);
         setForm(prev => {
             const atuais = Array.isArray(prev.abas_permitidas) ? prev.abas_permitidas : [];
-            const existe = atuais.includes(abaId);
+            const marcada = atuais.includes(abaObj.id);
+            const remover = new Set([abaObj.id, ...subIds]);
+            const filtradas = atuais.filter(id => !remover.has(id));
+
             return {
                 ...prev,
-                abas_permitidas: existe
-                    ? atuais.filter(id => id !== abaId)
-                    : [...atuais, abaId]
+                abas_permitidas: marcada
+                    ? filtradas
+                    : [...filtradas, abaObj.id, ...subIds]
+            };
+        });
+    }
+
+    function alternarSubsecaoPermitida(abaPaiId, subId) {
+        setForm(prev => {
+            const atuais = Array.isArray(prev.abas_permitidas) ? prev.abas_permitidas : [];
+            const marcada = atuais.includes(subId);
+
+            if (marcada) {
+                return {
+                    ...prev,
+                    abas_permitidas: atuais.filter(id => id !== subId)
+                };
+            }
+
+            const novas = new Set([...atuais, abaPaiId, subId]);
+            return {
+                ...prev,
+                abas_permitidas: Array.from(novas)
             };
         });
     }
 
     function alternarGrupoAbas(abasDoGrupo, marcarTodas) {
-        const idsGrupo = abasDoGrupo.map(a => a.id);
+        const idsGrupo = abasDoGrupo.flatMap(a => [
+            a.id,
+            ...(a.subsecoes ? a.subsecoes.map(s => s.id) : [])
+        ]);
         setForm(prev => {
             const atuais = Array.isArray(prev.abas_permitidas) ? prev.abas_permitidas : [];
             const semGrupo = atuais.filter(id => !idsGrupo.includes(id));
@@ -2032,21 +2135,50 @@ export default function Usuarios() {
                                                             </button>
                                                         </div>
 
-                                                        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                                                            {grupo.abas.map(aba => (
-                                                                <label
-                                                                    key={aba.id}
-                                                                    style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}
-                                                                >
-                                                                    <input
-                                                                        type="checkbox"
-                                                                        checked={(form.abas_permitidas || []).includes(aba.id)}
-                                                                        onChange={() => alternarAbaPermitida(aba.id)}
-                                                                    />
-                                                                    <span>{aba.label}</span>
-                                                                </label>
-                                                            ))}
-                                                        </div>
+                                                        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+    {grupo.abas.map(aba => (
+        <div key={aba.id} style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+            <label
+                style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: 600, cursor: "pointer", color: "#302720" }}
+            >
+                <input
+                    type="checkbox"
+                    checked={(form.abas_permitidas || []).includes(aba.id)}
+                    onChange={() => alternarAbaPermitida(aba)}
+                />
+                <span>{aba.label}</span>
+            </label>
+
+            {Array.isArray(aba.subsecoes) && aba.subsecoes.length > 0 && (
+                <div
+                    style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "4px",
+                        paddingLeft: "22px",
+                        marginLeft: "6px",
+                        borderLeft: "2px solid #e5d8c8"
+                    }}
+                >
+                    {aba.subsecoes.map(sub => (
+                        <label
+                            key={sub.id}
+                            style={{ display: "flex", alignItems: "center", gap: "7px", fontSize: "12px", cursor: "pointer", color: "#5c5149" }}
+                        >
+                            <input
+                                type="checkbox"
+                                checked={(form.abas_permitidas || []).includes(sub.id)}
+                                onChange={() => alternarSubsecaoPermitida(aba.id, sub.id)}
+                            />
+                            <span>↳ {sub.label}</span>
+                        </label>
+                    ))}
+                </div>
+            )}
+        </div>
+    ))}
+</div>
+
                                                     </div>
                                                 );
                                             })}

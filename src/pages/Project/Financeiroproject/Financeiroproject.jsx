@@ -3,17 +3,24 @@ import {
     FiFileText,
     FiDollarSign
 } from "react-icons/fi";
-
+import { useAuth } from "../../../contexts/AuthContext";
 import "./Financeiroproject.scss";
 
 export default function FinanceiroProject() {
+    const { abasPermitidas } = useAuth();
+    const temConfigCustom = Array.isArray(abasPermitidas);
+
+    const podeVerCard = (subId) => {
+        if (temConfigCustom) return abasPermitidas.includes(subId);
+        return true;
+    };
+
+    if (temConfigCustom && !abasPermitidas.includes("project_financeiro")) {
+        return null;
+    }
+
     return (
         <section className="financeiro-project-page">
-
-            {/* =================================================
-                CABEÇALHO
-            ================================================= */}
-
             <header className="financeiro-project-header">
                 <div>
                     <span>ALME PROJECT</span>
@@ -25,66 +32,56 @@ export default function FinanceiroProject() {
                 </div>
             </header>
 
-            {/* =================================================
-                CONTEÚDO
-            ================================================= */}
-
             <section className="financeiro-project-content">
+                {podeVerCard("project_financeiro_contratos") && (
+                    <button
+                        type="button"
+                        className="financeiro-project-card"
+                        onClick={() => {}}
+                    >
+                        <div className="financeiro-project-card-icon">
+                            <FiFileText />
+                        </div>
 
-                {/* =================================================
-                    CARD CONTRATOS
-                ================================================= */}
+                        <div className="financeiro-project-card-content">
+                            <span>FINANCEIRO</span>
+                            <h2>Contratos</h2>
+                            <p>
+                                Consulte, emita e gerencie os contratos vinculados
+                                aos projetos do ALME Project.
+                            </p>
+                        </div>
 
-                <button
-                    type="button"
-                    className="financeiro-project-card"
-                    onClick={() => {}}
-                >
-                    <div className="financeiro-project-card-icon">
-                        <FiFileText />
-                    </div>
+                        <div className="financeiro-project-card-arrow">
+                            <FiArrowRight />
+                        </div>
+                    </button>
+                )}
 
-                    <div className="financeiro-project-card-content">
-                        <span>FINANCEIRO</span>
-                        <h2>Contratos</h2>
-                        <p>
-                            Consulte, emita e gerencie os contratos vinculados
-                            aos projetos do ALME Project.
-                        </p>
-                    </div>
+                {podeVerCard("project_financeiro_custos") && (
+                    <button
+                        type="button"
+                        className="financeiro-project-card"
+                        onClick={() => {}}
+                    >
+                        <div className="financeiro-project-card-icon">
+                            <FiDollarSign />
+                        </div>
 
-                    <div className="financeiro-project-card-arrow">
-                        <FiArrowRight />
-                    </div>
-                </button>
+                        <div className="financeiro-project-card-content">
+                            <span>FINANCEIRO</span>
+                            <h2>Formulário de Custos</h2>
+                            <p>
+                                Registre e acompanhe os custos e despesas
+                                operacionais do ALME Project.
+                            </p>
+                        </div>
 
-                {/* =================================================
-                    CARD FORMULÁRIO DE CUSTOS
-                ================================================= */}
-
-                <button
-                    type="button"
-                    className="financeiro-project-card"
-                    onClick={() => {}}
-                >
-                    <div className="financeiro-project-card-icon">
-                        <FiDollarSign />
-                    </div>
-
-                    <div className="financeiro-project-card-content">
-                        <span>FINANCEIRO</span>
-                        <h2>Formulário de Custos</h2>
-                        <p>
-                            Registre e acompanhe os custos e despesas
-                            operacionais do ALME Project.
-                        </p>
-                    </div>
-
-                    <div className="financeiro-project-card-arrow">
-                        <FiArrowRight />
-                    </div>
-                </button>
-
+                        <div className="financeiro-project-card-arrow">
+                            <FiArrowRight />
+                        </div>
+                    </button>
+                )}
             </section>
         </section>
     );

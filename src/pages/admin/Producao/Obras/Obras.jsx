@@ -114,11 +114,61 @@ FASES DO KANBAN DE OBRAS
 =====================================================
 */
 
-const FASES_OBRA = [
-    "Preparação",
-    "Andamento",
-    "Finalizado",
-    "Cancelado"
+const normalizeTextObra = (value = "") =>
+    String(value)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
+
+const FASES_OBRA_PADRAO_INICIAIS = [
+    {
+        slug: "preparacao",
+        titulo: "Preparação",
+        descricao: "Planejamento e conferência inicial da obra",
+        posicao_apos: null,
+        fases_origem_permitidas: ["cancelado"],
+        campos_form: [
+            { label: "Conferência inicial concluída?", tipo: "sim_nao" }
+        ],
+        gatilhos: [
+            { campo: "Conferência inicial concluída?", valor: "Sim", destino: "andamento" }
+        ]
+    },
+    {
+        slug: "andamento",
+        titulo: "Andamento",
+        descricao: "Execução e montagem em andamento",
+        posicao_apos: "preparacao",
+        fases_origem_permitidas: ["preparacao"],
+        campos_form: [
+            { label: "Execução e montagem finalizadas?", tipo: "sim_nao" }
+        ],
+        gatilhos: [
+            { campo: "Execução e montagem finalizadas?", valor: "Sim", destino: "finalizado" }
+        ]
+    },
+    {
+        slug: "finalizado",
+        titulo: "Finalizado",
+        descricao: "Obra entregue e finalizada",
+        posicao_apos: "andamento",
+        fases_origem_permitidas: ["andamento"],
+        campos_form: [],
+        gatilhos: []
+    },
+    {
+        slug: "cancelado",
+        titulo: "Cancelado",
+        descricao: "Obra cancelada",
+        posicao_apos: "finalizado",
+        fases_origem_permitidas: ["preparacao", "andamento", "finalizado"],
+        campos_form: [
+            { label: "Motivo do cancelamento", tipo: "texto" }
+        ],
+        gatilhos: []
+    }
 ];
 
 /*
@@ -310,6 +360,126 @@ const [
     mensagemKanban,
     setMensagemKanban
 ] = useState(null);
+
+    const [fasesObraConfig, setFasesObraConfig] = useState([]);
+    const [modalGerenciarFasesObra, setModalGerenciarFasesObra] = useState(false);
+    const [editandoFaseObraId, setEditandoFaseObraId] = useState(null);
+        const [faseObraParaExcluir, setFaseObraParaExcluir] = useState(null);
+
+    const [novaFaseObraForm, setNovaFaseObraForm] = useState({
+        titulo: "",
+        descricao: "",
+        posicaoApos: "andamento",
+        fasesOrigem: ["andamento"],
+        campos: [{ label: "", tipo: "sim_nao" }],
+        gatilhos: [{ campo: "", valor: "Sim", destino: "finalizado" }]
+    });
+
+    const [obraDetalhesModal, setObraDetalhesModal] = useState(null);
+    const [historicoObra, setHistoricoObra] = useState([]);
+    const [carregandoHistoricoObra, setCarregandoHistoricoObra] = useState(false);
+    const [editandoFaseObraSlug, setEditandoFaseObraSlug] = useState(null);
+    const [dadosFormFaseObra, setDadosFormFaseObra] = useState({});
+
+    const carregarFasesObraConfig = async () => {
+        const { data, error } = await supabase
+            .from("obra_fases_config")
+            .select("*")
+            .order("created_at", { ascending: true });
+
+        if (error) {
+            console.error("Erro ao carregar fases de obras:", error);
+            return;
+        }
+
+        const listaBanco = data || [];
+
+        if (listaBanco.length === 0) {
+            const { data: inseridas, error: errInsert } = await supabase
+                .from("obra_fases_config")
+                .insert(FASES_OBRA_PADRAO_INICIAIS)
+                .select("*");
+
+            if (!errInsert && inseridas) {
+                setFasesObraConfig(inseridas);
+                return;
+            }
+        }
+
+        setFasesObraConfig(listaBanco);
+
+    };
+
+    useEffect(() => {
+        carregarFasesObraConfig();
+    }, []);
+
+    const fasesObraCompletas = useMemo(() => {
+        const base = fasesObraConfig.length > 0 ? fasesObraConfig : FASES_OBRA_PADRAO_INICIAIS;
+        const ordenadas = [];
+        const restantes = [...base];
+
+        const primeira = restantes.find(f => !f.posicao_apos) || restantes[0];
+        if (primeira) {
+            ordenadas.push(primeira);
+            restantes.splice(restantes.indexOf(primeira), 1);
+        }
+
+        let houveAvanco = true;
+        while (restantes.length > 0 && houveAvanco) {
+            houveAvanco = false;
+            for (let i = 0; i < restantes.length; i++) {
+                const idxPai = ordenadas.findIndex(o => o.slug === restantes[i].posicao_apos);
+                if (idxPai >= 0) {
+                    ordenadas.splice(idxPai + 1, 0, restantes[i]);
+                    restantes.splice(i, 1);
+                    houveAvanco = true;
+                    break;
+                }
+            }
+        }
+
+        restantes.forEach(item => ordenadas.push(item));
+
+        return ordenadas.map(fc => ({
+            slug: fc.slug,
+            titulo: fc.titulo,
+            descricao: fc.descricao || "",
+            custom: fc
+        }));
+    }, [fasesObraConfig]);
+
+    const faseObraSlug = (valor) => {
+        const norm = normalizeTextObra(valor).replace(/ /g, "_");
+        const encontrada = fasesObraCompletas.find(
+            f => f.slug === norm || normalizeTextObra(f.titulo).replace(/ /g, "_") === norm
+        );
+        return encontrada?.slug || fasesObraCompletas[0]?.slug || "preparacao";
+    };
+
+    const faseObraTitulo = (slugOuTitulo) => {
+        const slug = faseObraSlug(slugOuTitulo);
+        return fasesObraCompletas.find(f => f.slug === slug)?.titulo || slugOuTitulo || "Preparação";
+    };
+
+    const transicoesObraCompletas = useMemo(() => {
+        const mapa = {};
+        fasesObraCompletas.forEach(({ slug, custom }) => {
+            const destinosGatilho = (custom?.gatilhos || []).map(g => g.destino).filter(Boolean);
+            mapa[slug] = Array.from(new Set([...destinosGatilho, "cancelado"]));
+        });
+
+        fasesObraCompletas.forEach(({ slug, custom }) => {
+            (custom?.fases_origem_permitidas || []).forEach(origem => {
+                if (!mapa[origem]) mapa[origem] = ["cancelado"];
+                if (!mapa[origem].includes(slug)) {
+                    mapa[origem].push(slug);
+                }
+            });
+        });
+        return mapa;
+    }, [fasesObraCompletas]);
+
     /*
     =================================================
     MODAIS
@@ -1456,107 +1626,207 @@ MOVER OBRA PARA OUTRA FASE
 =====================================================
 */
 
-async function moverObraParaFase(
-    obraId,
-    novaFase
-) {
+async function abrirModalFasesObra(obra, abrirEdicaoFaseSlug = null) {
+    setObraDetalhesModal(obra);
+    setCarregandoHistoricoObra(true);
 
-    const obra = obras.find(
-        item => String(item.id) === String(obraId)
-    );
+    const { data } = await supabase
+        .from("obra_historico_fases")
+        .select("*")
+        .eq("obra_id", obra.id)
+        .order("created_at", { ascending: false });
 
-    if (!obra) {
-        return;
-    }
+    const listaHist = data || [];
+    setHistoricoObra(listaHist);
+    setCarregandoHistoricoObra(false);
 
-    if (!FASES_OBRA.includes(novaFase)) {
-        setMensagemKanban({
-            tipo: "erro",
-            texto: "Essa fase não é permitida."
+    if (abrirEdicaoFaseSlug) {
+        const faseObj = fasesObraCompletas.find(f => f.slug === abrirEdicaoFaseSlug);
+        const defaults = {};
+        (faseObj?.custom?.campos_form || []).forEach(c => {
+            if (c.label?.trim()) {
+                defaults[c.label.trim()] =
+                    c.tipo === "sim_nao" ? "Não" : c.tipo === "checkbox" ? "Nenhum" : "";
+            }
         });
 
+        const regSalvo = listaHist.find(
+            r => r.fase_destino === faseObj?.titulo && r.dados_preenchidos && Object.keys(r.dados_preenchidos).length > 0
+        );
+
+        setEditandoFaseObraSlug(abrirEdicaoFaseSlug);
+        setDadosFormFaseObra({ ...defaults, ...(regSalvo?.dados_preenchidos || {}) });
+    } else {
+        setEditandoFaseObraSlug(null);
+        setDadosFormFaseObra({});
+    }
+}
+
+async function salvarFormularioFaseObra(faseSlug, registroExistenteId = null) {
+    if (!obraDetalhesModal?.id) return;
+
+    const faseObj = fasesObraCompletas.find(f => f.slug === faseSlug);
+    const faseTitulo = faseObj?.titulo || faseSlug;
+    const autorNome = usuarioAtual?.nome || usuarioAtual?.username || "Usuário";
+    const ehFaseAtual = faseSlug === faseObraSlug(obraDetalhesModal.fase);
+
+    let proximaFaseSlug = null;
+    if (ehFaseAtual && Array.isArray(faseObj?.custom?.gatilhos)) {
+        for (const gatilho of faseObj.custom.gatilhos) {
+            if (!gatilho.campo || !gatilho.destino) continue;
+            const resp = String(dadosFormFaseObra[gatilho.campo] ?? "").trim();
+            const campoDef = faseObj.custom.campos_form?.find(c => c.label?.trim() === gatilho.campo);
+
+            if (campoDef?.tipo === "checkbox") {
+                const marcadas = resp && resp !== "Nenhum"
+                    ? resp.split(",").map(i => normalizeTextObra(i))
+                    : [];
+                if (marcadas.includes(normalizeTextObra(gatilho.valor))) {
+                    proximaFaseSlug = gatilho.destino;
+                    break;
+                }
+            } else if (resp && normalizeTextObra(resp) === normalizeTextObra(gatilho.valor)) {
+                proximaFaseSlug = gatilho.destino;
+                break;
+            }
+        }
+    }
+
+    if (registroExistenteId) {
+        await supabase
+            .from("obra_historico_fases")
+            .update({
+                dados_preenchidos: dadosFormFaseObra,
+                autor_nome: `${autorNome} (editado)`,
+                created_at: new Date().toISOString()
+            })
+            .eq("id", registroExistenteId);
+    } else {
+        await supabase.from("obra_historico_fases").insert({
+            obra_id: obraDetalhesModal.id,
+            fase_origem: faseTitulo,
+            fase_destino: faseTitulo,
+            tipo: "formulario_fase",
+            dados_preenchidos: dadosFormFaseObra,
+            created_by: usuarioAtual?.id || null,
+            autor_nome: autorNome
+        });
+    }
+
+    if (proximaFaseSlug && proximaFaseSlug !== faseSlug) {
+        const novoTitulo = faseObraTitulo(proximaFaseSlug);
+        await supabase.functions.invoke("admin-obras", {
+            body: { action: "update_phase", id: obraDetalhesModal.id, fase: novoTitulo }
+        });
+
+        await supabase.from("obra_historico_fases").insert({
+            obra_id: obraDetalhesModal.id,
+            fase_origem: faseTitulo,
+            fase_destino: novoTitulo,
+            tipo: "transicao",
+            dados_preenchidos: {},
+            created_by: usuarioAtual?.id || null,
+            autor_nome: autorNome
+        });
+
+        setObraDetalhesModal(prev => prev ? { ...prev, fase: novoTitulo } : null);
+        setObras(atual => atual.map(it => String(it.id) === String(obraDetalhesModal.id) ? { ...it, fase: novoTitulo } : it));
+        setMensagemKanban({ tipo: "sucesso", texto: `Formulário salvo e obra movida para "${novoTitulo}"!` });
+    } else {
+        setMensagemKanban({ tipo: "sucesso", texto: `Informações da fase "${faseTitulo}" salvas!` });
+    }
+
+    setEditandoFaseObraSlug(null);
+    setDadosFormFaseObra({});
+    await abrirModalFasesObra({
+        ...obraDetalhesModal,
+        fase: proximaFaseSlug ? faseObraTitulo(proximaFaseSlug) : obraDetalhesModal.fase
+    });
+}
+
+async function moverObraParaFase(obraId, novaFaseTitulo) {
+    const obra = obras.find(item => String(item.id) === String(obraId));
+    if (!obra) return;
+
+    const slugOrigem = faseObraSlug(obra.fase || "Preparação");
+    const slugDestino = faseObraSlug(novaFaseTitulo);
+
+    if (slugOrigem === slugDestino) return;
+
+    const permitidas = transicoesObraCompletas[slugOrigem] || [];
+    if (!permitidas.includes(slugDestino)) {
+        const nomes = permitidas.map(s => `"${faseObraTitulo(s)}"`).join(" ou ");
+        setMensagemKanban({
+            tipo: "erro",
+            texto: `De "${faseObraTitulo(slugOrigem)}" só é permitido mover para ${nomes || "nenhuma fase"}.`
+        });
+        setObraArrastadaId(null);
+        setColunaFaseHover(null);
         return;
     }
 
-    if (obra.fase === novaFase) {
+    const faseOrigemObj = fasesObraCompletas.find(f => f.slug === slugOrigem);
+    const temCamposOrigem = (faseOrigemObj?.custom?.campos_form || []).length > 0;
+
+    if (slugDestino !== "cancelado" && slugOrigem !== "cancelado" && temCamposOrigem) {
+        setMensagemKanban({
+            tipo: "erro",
+            texto: `Para avançar de "${faseObraTitulo(slugOrigem)}", preencha o formulário da fase.`
+        });
+        setObraArrastadaId(null);
+        setColunaFaseHover(null);
+        await abrirModalFasesObra(obra, slugOrigem);
         return;
     }
 
-    if (faseAtualizandoId !== null) {
-        return;
-    }
-
+    if (faseAtualizandoId !== null) return;
     setMensagemKanban(null);
     setFaseAtualizandoId(obra.id);
 
     try {
+        const tituloDestinoOficial = faseObraTitulo(slugDestino);
+        const { data, error } = await supabase.functions.invoke("admin-obras", {
+            body: { action: "update_phase", id: obra.id, fase: tituloDestinoOficial }
+        });
 
-        const {
-            data,
-            error
-        } = await supabase.functions.invoke(
-            "admin-obras",
-            {
-                body: {
-                    action: "update_phase",
-                    id: obra.id,
-                    fase: novaFase
-                }
-            }
-        );
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
 
-        if (error) {
-            throw error;
-        }
-
-        if (data?.error) {
-            throw new Error(data.error);
-        }
-
-        if (!data?.obra) {
-            throw new Error(
-                "O servidor não confirmou a alteração da fase."
-            );
-        }
+        const autorNome = usuarioAtual?.nome || usuarioAtual?.username || "Usuário";
+        await supabase.from("obra_historico_fases").insert({
+            obra_id: obra.id,
+            fase_origem: faseObraTitulo(slugOrigem),
+            fase_destino: tituloDestinoOficial,
+            tipo: "transicao",
+            dados_preenchidos: {},
+            created_by: usuarioAtual?.id || null,
+            autor_nome: autorNome
+        });
 
         setObras(atual =>
             atual.map(item =>
-                String(item.id) === String(obra.id)
-                    ? {
-                        ...item,
-                        fase: data.obra.fase
-                    }
-                    : item
+                String(item.id) === String(obra.id) ? { ...item, fase: tituloDestinoOficial } : item
             )
         );
 
         setMensagemKanban({
             tipo: "sucesso",
-            texto: `${obra.nome}: fase alterada para ${novaFase}.`
+            texto: `${obra.nome}: fase alterada para ${tituloDestinoOficial}.`
         });
 
+        if (slugDestino === "cancelado") {
+            await abrirModalFasesObra({ ...obra, fase: tituloDestinoOficial }, "cancelado");
+        }
     } catch (error) {
-
-        console.error(
-            "Erro ao alterar fase da obra:",
-            error
-        );
-
         setMensagemKanban({
             tipo: "erro",
-            texto:
-                error?.message ||
-                "Não foi possível alterar a fase da obra."
+            texto: error?.message || "Não foi possível alterar a fase da obra."
         });
-
     } finally {
-
         setFaseAtualizandoId(null);
         setObraArrastadaId(null);
         setColunaFaseHover(null);
-
     }
-
 }
 
 
@@ -2897,6 +3167,27 @@ function selecionarOrcamentoAprovado(
 
                     </button>
 
+                    {ehAdministrador && (
+                        <button
+                            type="button"
+                            className="obras-btn-refresh"
+                            onClick={() => {
+                                setEditandoFaseObraId(null);
+                                setNovaFaseObraForm({
+                                    titulo: "",
+                                    descricao: "",
+                                    posicaoApos: "andamento",
+                                    fasesOrigem: ["andamento"],
+                                    campos: [{ label: "", tipo: "sim_nao" }],
+                                    gatilhos: [{ campo: "", valor: "Sim", destino: "finalizado" }]
+                                });
+                                setModalGerenciarFasesObra(true);
+                            }}
+                        >
+                            <FiPlus />
+                            Gerenciar fases
+                        </button>
+                    )}
 
                     {
 
@@ -3476,14 +3767,15 @@ function selecionarOrcamentoAprovado(
 
         <div className="obras-kanban">
 
-            {FASES_OBRA.map((fase) => {
+            {fasesObraCompletas.map((colunaFase) => {
+                const fase = colunaFase.titulo;
 
                 const obrasDaFase = obrasFiltradas.filter((obra) => {
-                    const faseObra = obra.fase || "Preparação";
-                    return faseObra === fase;
+                    return faseObraSlug(obra.fase || "Preparação") === colunaFase.slug;
                 });
 
                 return (
+
                     <div
                         key={fase}
                         className={`obras-kanban-coluna ${
@@ -3616,6 +3908,14 @@ function selecionarOrcamentoAprovado(
                                                 onClick={() => abrirEdicao(obra)}
                                             >
                                                 <FiEdit2 />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="obra-action edit"
+                                                title="Formulários e histórico de fases"
+                                                onClick={() => abrirModalFasesObra(obra)}
+                                            >
+                                                <FiList />
                                             </button>
 
                                             <button
@@ -4523,16 +4823,15 @@ function selecionarOrcamentoAprovado(
         onChange={alterarCampo}
     >
 
-        {FASES_OBRA.map(fase => (
-
+        {fasesObraCompletas.map(f => (
             <option
-                key={fase}
-                value={fase}
+                key={f.slug}
+                value={f.titulo}
             >
-                {fase}
+                {f.titulo}
             </option>
-
         ))}
+
 
     </select>
 
@@ -5419,6 +5718,584 @@ function selecionarOrcamentoAprovado(
 
             }
 
+            {modalGerenciarFasesObra && (
+                <div className="obras-modal-overlay" style={{ zIndex: 10000 }}>
+                    <div className="obras-modal" style={{ maxWidth: "780px", width: "95%", maxHeight: "90vh", overflowY: "auto" }}>
+                        <header className="obras-modal-header">
+                            <div>
+                                <span>ESTEIRA DE PRODUÇÃO</span>
+                                <h2>Gerenciar Fases das Obras</h2>
+                            </div>
+                            <button
+                                type="button"
+                                className="obras-modal-close"
+                                onClick={() => {
+                                    setModalGerenciarFasesObra(false);
+                                    setEditandoFaseObraId(null);
+                                }}
+                            >
+                                <FiX />
+                            </button>
+                        </header>
+
+                        <div style={{ padding: "16px 24px" }}>
+                            <div style={{ marginBottom: "18px", padding: "12px", background: "#faf7f2", borderRadius: "8px", border: "1px solid #e7ded6" }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                                    <strong style={{ fontSize: "12px", color: "#4b2108" }}>
+                                        Fases cadastradas ({fasesObraCompletas.length}):
+                                    </strong>
+                                    {editandoFaseObraId && (
+                                        <button
+                                            type="button"
+                                            className="obras-btn-refresh"
+                                            style={{ padding: "4px 10px", fontSize: "12px" }}
+                                            onClick={() => {
+                                                setEditandoFaseObraId(null);
+                                                setNovaFaseObraForm({
+                                                    titulo: "",
+                                                    descricao: "",
+                                                    posicaoApos: "andamento",
+                                                    fasesOrigem: ["andamento"],
+                                                    campos: [{ label: "", tipo: "sim_nao" }],
+                                                    gatilhos: [{ campo: "", valor: "Sim", destino: "finalizado" }]
+                                                });
+                                            }}
+                                        >
+                                            <FiPlus /> Criar nova fase
+                                        </button>
+                                    )}
+                                </div>
+
+                                {fasesObraCompletas.map(faseItem => {
+                                    const fc = faseItem.custom;
+                                    const emEdicao = editandoFaseObraId === fc?.id;
+
+                                    return (
+                                        <div
+                                            key={faseItem.slug}
+                                            style={{
+                                                display: "flex",
+                                                justifyContent: "space-between",
+                                                alignItems: "center",
+                                                padding: "8px",
+                                                borderRadius: "6px",
+                                                background: emEdicao ? "#fef3c7" : "transparent",
+                                                borderBottom: "1px solid #eee"
+                                            }}
+                                        >
+                                            <span style={{ fontSize: "13px" }}>
+                                                <strong>{faseItem.titulo}</strong>{" "}
+                                                <small style={{ color: "#766a61" }}>
+                                                    {fc?.posicao_apos ? `(após "${faseObraTitulo(fc.posicao_apos)}")` : "(Inicial)"}
+                                                </small>
+                                            </span>
+
+                                            <div style={{ display: "flex", gap: "6px" }}>
+                                                <button
+                                                    type="button"
+                                                    className="obra-action edit"
+                                                    title="Editar fase"
+                                                    onClick={() => {
+                                                        if (!fc?.id) return;
+                                                        setEditandoFaseObraId(fc.id);
+                                                        setNovaFaseObraForm({
+                                                            titulo: fc.titulo || "",
+                                                            descricao: fc.descricao || "",
+                                                            posicaoApos: fc.posicao_apos || "",
+                                                            fasesOrigem: Array.isArray(fc.fases_origem_permitidas) ? fc.fases_origem_permitidas : [],
+                                                            campos: Array.isArray(fc.campos_form) && fc.campos_form.length > 0
+                                                                ? fc.campos_form.map(c => ({
+                                                                    ...c,
+                                                                    opcoesTexto: Array.isArray(c.opcoes) ? c.opcoes.join(", ") : ""
+                                                                }))
+                                                                : [{ label: "", tipo: "sim_nao" }],
+                                                            gatilhos: Array.isArray(fc.gatilhos) && fc.gatilhos.length > 0
+                                                                ? fc.gatilhos
+                                                                : [{ campo: "", valor: "Sim", destino: "finalizado" }]
+                                                        });
+                                                    }}
+                                                >
+                                                    <FiEdit2 />
+                                                </button>
+
+                                                                                                <button
+                                                    type="button"
+                                                    className="obra-action delete"
+                                                    title="Excluir fase"
+                                                    onClick={() => {
+                                                        const qtd = obras.filter(o => faseObraSlug(o.fase) === faseItem.slug).length;
+                                                        if (qtd > 0) {
+                                                            setMensagemKanban({
+                                                                tipo: "erro",
+                                                                texto: `Não é possível excluir "${faseItem.titulo}" porque há ${qtd} obra(s) nela.`
+                                                            });
+                                                            return;
+                                                        }
+                                                        setFaseObraParaExcluir({ id: fc?.id, titulo: faseItem.titulo });
+                                                    }}
+                                                >
+                                                    <FiTrash2 />
+                                                </button>
+
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                            <h4 style={{ marginBottom: "10px", color: "#4b2108" }}>
+                                {editandoFaseObraId ? `Editando fase: ${novaFaseObraForm.titulo}` : "Criar nova fase"}
+                            </h4>
+
+                            <form
+                                onSubmit={async e => {
+                                    e.preventDefault();
+                                    const tituloLimpo = novaFaseObraForm.titulo.trim();
+                                    if (!tituloLimpo) return;
+
+                                    const camposValidos = novaFaseObraForm.campos.filter(c => c.label.trim());
+                                    const gatilhosValidos = novaFaseObraForm.gatilhos.filter(g => g.campo.trim() && g.destino);
+
+                                    if (editandoFaseObraId) {
+                                        await supabase
+                                            .from("obra_fases_config")
+                                            .update({
+                                                titulo: tituloLimpo,
+                                                descricao: novaFaseObraForm.descricao.trim() || "",
+                                                posicao_apos: novaFaseObraForm.posicaoApos || null,
+                                                fases_origem_permitidas: novaFaseObraForm.fasesOrigem,
+                                                campos_form: camposValidos,
+                                                gatilhos: gatilhosValidos
+                                            })
+                                            .eq("id", editandoFaseObraId);
+
+                                        await carregarFasesObraConfig();
+                                        setEditandoFaseObraId(null);
+                                    } else {
+                                        const slug = normalizeTextObra(tituloLimpo).replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+                                        await supabase.from("obra_fases_config").insert({
+                                            slug,
+                                            titulo: tituloLimpo,
+                                            descricao: novaFaseObraForm.descricao.trim() || "",
+                                            posicao_apos: novaFaseObraForm.posicaoApos || null,
+                                            fases_origem_permitidas: novaFaseObraForm.fasesOrigem,
+                                            campos_form: camposValidos,
+                                            gatilhos: gatilhosValidos
+                                        });
+
+                                        await carregarFasesObraConfig();
+                                        setModalGerenciarFasesObra(false);
+                                    }
+                                }}
+                                style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+                            >
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                                    <div>
+                                        <label>Nome da fase *</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={novaFaseObraForm.titulo}
+                                            onChange={e => setNovaFaseObraForm(p => ({ ...p, titulo: e.target.value }))}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label>Inserir coluna logo após</label>
+                                        <select
+                                            value={novaFaseObraForm.posicaoApos}
+                                            onChange={e => setNovaFaseObraForm(p => ({ ...p, posicaoApos: e.target.value }))}
+                                        >
+                                            <option value="">Início do pipeline (1ª coluna)</option>
+                                            {fasesObraCompletas.filter(f => f.slug !== "cancelado").map(f => (
+                                                <option key={f.slug} value={f.slug}>Após "{f.titulo}"</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <label>De quais fases as obras podem entrar aqui?</label>
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                                    {fasesObraCompletas.filter(f => f.slug !== "cancelado").map(f => (
+                                        <label key={f.slug} style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "13px" }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={novaFaseObraForm.fasesOrigem.includes(f.slug)}
+                                                onChange={e => {
+                                                    const lista = e.target.checked
+                                                        ? [...novaFaseObraForm.fasesOrigem, f.slug]
+                                                        : novaFaseObraForm.fasesOrigem.filter(s => s !== f.slug);
+                                                    setNovaFaseObraForm(p => ({ ...p, fasesOrigem: lista }));
+                                                }}
+                                            />
+                                            <span>{f.titulo}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                                <div style={{ padding: "12px", background: "#fcfaf8", borderRadius: "8px", border: "1px solid #e7ded6" }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                                        <strong>Campos para preencher na fase</strong>
+                                        <button
+                                            type="button"
+                                            className="obras-btn-refresh"
+                                            onClick={() => setNovaFaseObraForm(p => ({ ...p, campos: [...p.campos, { label: "", tipo: "sim_nao" }] }))}
+                                        >
+                                            <FiPlus /> Adicionar campo
+                                        </button>
+                                    </div>
+
+                                    {novaFaseObraForm.campos.map((campo, idx) => (
+                                        <div key={idx} style={{ display: "flex", flexDirection: "column", gap: "6px", marginBottom: "8px" }}>
+                                            <div style={{ display: "flex", gap: "8px" }}>
+                                                <input
+                                                    type="text"
+                                                    placeholder="Pergunta ou nome do campo..."
+                                                    value={campo.label}
+                                                    onChange={e => {
+                                                        const copia = [...novaFaseObraForm.campos];
+                                                        copia[idx].label = e.target.value;
+                                                        setNovaFaseObraForm(p => ({ ...p, campos: copia }));
+                                                    }}
+                                                    style={{ flex: 1 }}
+                                                />
+                                                <select
+                                                    value={campo.tipo}
+                                                    onChange={e => {
+                                                        const copia = [...novaFaseObraForm.campos];
+                                                        copia[idx].tipo = e.target.value;
+                                                        setNovaFaseObraForm(p => ({ ...p, campos: copia }));
+                                                    }}
+                                                    style={{ width: "140px" }}
+                                                >
+                                                    <option value="sim_nao">Sim / Não</option>
+                                                    <option value="checkbox">Checkbox</option>
+                                                    <option value="texto">Texto</option>
+                                                    <option value="data">Data</option>
+                                                </select>
+                                                <button
+                                                    type="button"
+                                                    className="obra-action delete"
+                                                    onClick={() => setNovaFaseObraForm(p => ({ ...p, campos: p.campos.filter((_, i) => i !== idx) }))}
+                                                >
+                                                    <FiTrash2 />
+                                                </button>
+                                            </div>
+                                            {campo.tipo === "checkbox" && (
+                                                <input
+                                                    type="text"
+                                                    placeholder="Opções separadas por vírgula..."
+                                                    value={campo.opcoesTexto || ""}
+                                                    onChange={e => {
+                                                        const copia = [...novaFaseObraForm.campos];
+                                                        copia[idx].opcoesTexto = e.target.value;
+                                                        copia[idx].opcoes = e.target.value.split(",").map(s => s.trim()).filter(Boolean);
+                                                        setNovaFaseObraForm(p => ({ ...p, campos: copia }));
+                                                    }}
+                                                />
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div style={{ padding: "12px", background: "#fcfaf8", borderRadius: "8px", border: "1px solid #e7ded6" }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                                        <strong>Gatilhos de movimentação automática</strong>
+                                        <button
+                                            type="button"
+                                            className="obras-btn-refresh"
+                                            onClick={() => setNovaFaseObraForm(p => ({ ...p, gatilhos: [...p.gatilhos, { campo: "", valor: "Sim", destino: "finalizado" }] }))}
+                                        >
+                                            <FiPlus /> Adicionar gatilho
+                                        </button>
+                                    </div>
+
+                                    {novaFaseObraForm.gatilhos.map((gatilho, idx) => {
+                                        const campoSel = novaFaseObraForm.campos.find(c => c.label.trim() === gatilho.campo);
+                                        const ehSimNao = !campoSel || campoSel.tipo === "sim_nao";
+                                        const ehCheckbox = campoSel?.tipo === "checkbox";
+
+                                        return (
+                                            <div key={idx} style={{ display: "grid", gridTemplateColumns: "1.3fr 1.1fr 1.2fr auto", gap: "6px", marginBottom: "8px" }}>
+                                                <select
+                                                    value={gatilho.campo}
+                                                    onChange={e => {
+                                                        const copia = [...novaFaseObraForm.gatilhos];
+                                                        copia[idx].campo = e.target.value;
+                                                        setNovaFaseObraForm(p => ({ ...p, gatilhos: copia }));
+                                                    }}
+                                                >
+                                                    <option value="">Se o campo...</option>
+                                                    {novaFaseObraForm.campos.filter(c => c.label.trim()).map(c => (
+                                                        <option key={c.label} value={c.label.trim()}>{c.label.trim()}</option>
+                                                    ))}
+                                                </select>
+
+                                                {ehSimNao ? (
+                                                    <select
+                                                        value={gatilho.valor || "Sim"}
+                                                        onChange={e => {
+                                                            const copia = [...novaFaseObraForm.gatilhos];
+                                                            copia[idx].valor = e.target.value;
+                                                            setNovaFaseObraForm(p => ({ ...p, gatilhos: copia }));
+                                                        }}
+                                                    >
+                                                        <option value="Sim">For igual a: Sim</option>
+                                                        <option value="Não">For igual a: Não</option>
+                                                    </select>
+                                                ) : ehCheckbox ? (
+                                                    <select
+                                                        value={gatilho.valor || ""}
+                                                        onChange={e => {
+                                                            const copia = [...novaFaseObraForm.gatilhos];
+                                                            copia[idx].valor = e.target.value;
+                                                            setNovaFaseObraForm(p => ({ ...p, gatilhos: copia }));
+                                                        }}
+                                                    >
+                                                        <option value="">Se marcar...</option>
+                                                        {(campoSel?.opcoes || []).map(op => (
+                                                            <option key={op} value={op}>{op}</option>
+                                                        ))}
+                                                    </select>
+                                                ) : (
+                                                    <input
+                                                        type={campoSel?.tipo === "data" ? "date" : "text"}
+                                                        value={gatilho.valor}
+onChange={e => {
+const copia = [...novaFaseObraForm.gatilhos];
+copia[idx].valor = e.target.value;
+setNovaFaseObraForm(p => ({ ...p, gatilhos: copia }));
+}}
+/>
+)}
+                                                <select
+                                                    value={gatilho.destino}
+                                                    onChange={e => {
+                                                        const copia = [...novaFaseObraForm.gatilhos];
+                                                        copia[idx].destino = e.target.value;
+                                                        setNovaFaseObraForm(p => ({ ...p, gatilhos: copia }));
+                                                    }}
+                                                >
+                                                    {fasesObraCompletas.map(f => (
+                                                        <option key={f.slug} value={f.slug}>
+                                                            Vai para: {f.titulo}
+                                                        </option>
+                                                    ))}
+                                                </select>
+
+                                                <button
+                                                    type="button"
+                                                    className="obra-action delete"
+                                                    onClick={() =>
+                                                        setNovaFaseObraForm(p => ({
+                                                            ...p,
+                                                            gatilhos: p.gatilhos.filter((_, i) => i !== idx)
+                                                        }))
+                                                    }
+                                                >
+                                                    <FiTrash2 />
+                                                </button>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                <footer className="obras-modal-footer">
+                                    <button
+                                        type="button"
+                                        className="obras-btn-cancel"
+                                        onClick={() => {
+                                            setModalGerenciarFasesObra(false);
+                                            setEditandoFaseObraId(null);
+                                        }}
+                                    >
+                                        Cancelar
+                                    </button>
+                                    <button type="submit" className="obras-btn-save">
+                                        {editandoFaseObraId ? "Salvar Alterações" : "Criar Fase"}
+                                    </button>
+                                </footer>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {obraDetalhesModal && (
+
+                <div className="obras-modal-overlay" style={{ zIndex: 10000 }}>
+                    <div className="obras-modal" style={{ maxWidth: "740px", width: "95%", maxHeight: "90vh", overflowY: "auto" }}>
+                        <header className="obras-modal-header">
+                            <div>
+                                <span>FASES DA OBRA</span>
+                                <h2>{obraDetalhesModal.nome}</h2>
+                            </div>
+                            <button type="button" className="obras-modal-close" onClick={() => setObraDetalhesModal(null)}>
+                                <FiX />
+                            </button>
+                        </header>
+
+                        <div style={{ padding: "16px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
+                            {carregandoHistoricoObra ? (
+                                <p>Carregando histórico...</p>
+                            ) : (
+                                fasesObraCompletas.map(faseObj => {
+                                    const slugAtual = faseObraSlug(obraDetalhesModal.fase);
+                                    const ehAtual = faseObj.slug === slugAtual;
+                                    const regSalvo = historicoObra.find(
+                                        h => h.fase_destino === faseObj.titulo && h.dados_preenchidos && Object.keys(h.dados_preenchidos).length > 0
+                                    );
+                                                                        const camposDef = faseObj.custom?.campos_form || [];
+
+                                    if (!ehAtual && !regSalvo) return null;
+
+                                    const podeEditar = camposDef.length > 0;
+                                    const estaEditando = editandoFaseObraSlug === faseObj.slug;
+
+
+                                    return (
+                                        <div key={faseObj.slug} style={{ padding: "12px", borderRadius: "8px", border: "1px solid #e7ded6", background: "#faf7f2" }}>
+                                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                                                <strong>Fase: {faseObj.titulo} {ehAtual ? "(Atual)" : ""}</strong>
+                                                {podeEditar && !estaEditando && (
+                                                    <button
+                                                        type="button"
+                                                        className="obra-action edit"
+                                                        onClick={() => abrirModalFasesObra(obraDetalhesModal, faseObj.slug)}
+                                                    >
+                                                        <FiEdit2 />
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            {estaEditando ? (
+                                                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                                                                                                       {camposDef.map(c => {
+
+                                                            const label = c.label.trim();
+                                                            const val = String(dadosFormFaseObra[label] ?? "");
+                                                            return (
+                                                                <div key={label}>
+                                                                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "4px" }}>{label}</label>
+                                                                    {c.tipo === "sim_nao" ? (
+                                                                        <select value={val} onChange={e => setDadosFormFaseObra(p => ({ ...p, [label]: e.target.value }))}>
+                                                                            <option value="Sim">Sim</option>
+                                                                            <option value="Não">Não</option>
+                                                                        </select>
+                                                                    ) : c.tipo === "checkbox" ? (
+                                                                        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                                                                            {(c.opcoes || []).map(op => {
+                                                                                const sel = val && val !== "Nenhum" ? val.split(",").map(s => s.trim()) : [];
+                                                                                return (
+                                                                                    <label key={op} style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "13px" }}>
+                                                                                        <input
+                                                                                            type="checkbox"
+                                                                                            checked={sel.includes(op)}
+                                                                                            onChange={e => {
+                                                                                                const next = e.target.checked ? [...sel, op] : sel.filter(x => x !== op);
+                                                                                                setDadosFormFaseObra(p => ({ ...p, [label]: next.length ? next.join(", ") : "Nenhum" }));
+                                                                                            }}
+                                                                                        />
+                                                                                        <span>{op}</span>
+                                                                                    </label>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    ) : (
+                                                                        <input
+                                                                            type={c.tipo === "data" ? "date" : "text"}
+                                                                            value={val}
+                                                                            onChange={e => setDadosFormFaseObra(p => ({ ...p, [label]: e.target.value }))}
+                                                                        />
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })}
+
+                                                    <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
+                                                        <button type="button" className="obras-btn-cancel" onClick={() => setEditandoFaseObraSlug(null)}>Cancelar</button>
+                                                        <button type="button" className="obras-btn-save" onClick={() => salvarFormularioFaseObra(faseObj.slug, regSalvo?.id || null)}>Salvar</button>
+                                                    </div>
+                                                </div>
+                                            ) : regSalvo ? (
+                                                <div style={{ fontSize: "13px", display: "flex", flexDirection: "column", gap: "4px" }}>
+                                                    {Object.entries(regSalvo.dados_preenchidos).map(([k, v]) => (
+                                                        <div key={k}><strong>{k}:</strong> {String(v || "—")}</div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <span style={{ fontSize: "12px", color: "#9ca3af" }}>Não preenchido</span>
+                                            )}
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+            {faseObraParaExcluir && (
+                <div className="obras-modal-overlay" style={{ zIndex: 10001 }}>
+                    <div className="obras-modal obras-modal-small">
+                        <header className="obras-modal-header">
+                            <div>
+                                <span>CONFIRMAR EXCLUSÃO</span>
+                                <h2>Excluir fase?</h2>
+                                <p>
+                                    Deseja realmente excluir a fase{" "}
+                                    <strong>"{faseObraParaExcluir.titulo}"</strong>?
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                className="obras-modal-close"
+                                onClick={() => setFaseObraParaExcluir(null)}
+                            >
+                                <FiX />
+                            </button>
+                        </header>
+
+                        <footer className="obras-modal-footer">
+                            <button
+                                type="button"
+                                className="obras-btn-cancel"
+                                onClick={() => setFaseObraParaExcluir(null)}
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                className="obras-btn-delete"
+                                onClick={async () => {
+                                    if (!faseObraParaExcluir?.id) return;
+                                    const { error } = await supabase
+                                        .from("obra_fases_config")
+                                        .delete()
+                                        .eq("id", faseObraParaExcluir.id);
+
+                                    if (error) {
+                                        setMensagemKanban({
+                                            tipo: "erro",
+                                            texto: error.message || "Erro ao excluir fase."
+                                        });
+                                        setFaseObraParaExcluir(null);
+                                        return;
+                                    }
+
+                                    if (editandoFaseObraId === faseObraParaExcluir.id) {
+                                        setEditandoFaseObraId(null);
+                                    }
+                                    setMensagemKanban({
+                                        tipo: "sucesso",
+                                        texto: `Fase "${faseObraParaExcluir.titulo}" excluída com sucesso.`
+                                    });
+                                    setFaseObraParaExcluir(null);
+                                    await carregarFasesObraConfig();
+                                }}
+                            >
+                                Excluir fase
+                            </button>
+                        </footer>
+                    </div>
+                </div>
+            )}
 
         </section>
 

@@ -12,7 +12,9 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 
 - Revisão e testes unitários de possíveis falhas nas funções do banco de dados;
 
-- Telas referentes aos cards da Alme PROJECT e Alme FACTORY.
+- Telas referentes aos cards da Alme PROJECT e Alme FACTORY;
+
+- Ajustes de roles e adição de sistema para visualização de cards por usuário
 
 **14/12/2026** (Segunda-feira) - Todas as tarefas foram concluidas até 16h36m, 100% passível a ajustes
 

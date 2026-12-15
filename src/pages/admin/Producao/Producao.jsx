@@ -3,7 +3,6 @@ import {
     FiBox,
     FiCalendar,
     FiDollarSign,
-    FiFolder,
     FiFileText,
     FiGitBranch
 } from "react-icons/fi";
@@ -19,267 +18,168 @@ import {
 import "./Producao.scss";
 
 export default function Producao() {
+    const navigate = useNavigate();
+    const { role, abasPermitidas } = useAuth();
 
-    const navigate =
-        useNavigate();
-    const { role } = useAuth();
+    const temConfigCustom = Array.isArray(abasPermitidas);
+
+    const podeVerCard = (subId, fallbackPorRole) => {
+        if (temConfigCustom) {
+            return abasPermitidas.includes(subId);
+        }
+        return fallbackPorRole;
+    };
+
+    const temAcessoProducao = temConfigCustom
+        ? abasPermitidas.includes("admin_producao")
+        : (
+            role === "Administrativo Geral" ||
+            role === "producao" ||
+            role === "Agregado"
+        );
+
+    if (!temAcessoProducao) {
+        return null;
+    }
 
     return (
-
         <section className="producao-page">
-
-            {/* =================================================
-                CABEÇALHO
-            ================================================= */}
-
             <header className="producao-header">
-
                 <div>
-
-                    <span>
-                        PAINEL ADMINISTRATIVO
-                    </span>
-
-                    <h1>
-                        Produção
-                    </h1>
-
+                    <span>PAINEL ADMINISTRATIVO</span>
+                    <h1>Produção</h1>
                     <p>
                         Gerencie as obras e acompanhe
                         os processos de produção.
                     </p>
-
                 </div>
-
             </header>
 
-
-            {/* =================================================
-                CONTEÚDO
-            ================================================= */}
-
             <section className="producao-content">
-
-
-                {/* =================================================
-                    CARD OBRAS
-                ================================================= */}
-
-                {role !== "Agregado" && <button
-                    type="button"
-                    className="producao-card"
-                    onClick={() =>
-                        navigate(
-                            "/admin/obras"
-                        )
-                    }
-                >
-
-                    <div
-                        className="producao-card-icon"
+                {podeVerCard("admin_producao_esteira", role !== "Agregado") && (
+                    <button
+                        type="button"
+                        className="producao-card"
+                        onClick={() => navigate("/admin/obras")}
                     >
+                        <div className="producao-card-icon">
+                            <FiBox />
+                        </div>
 
-                        <FiBox />
+                        <div className="producao-card-content">
+                            <span>PRODUÇÃO</span>
+                            <h2>Esteira de Produção</h2>
+                            <p>
+                                Cadastre, consulte, edite
+                                e acompanhe as obras da ALME.
+                            </p>
+                        </div>
 
-                    </div>
+                        <div className="producao-card-arrow">
+                            <FiArrowRight />
+                        </div>
+                    </button>
+                )}
 
-
-                    <div
-                        className="producao-card-content"
+                {podeVerCard("admin_producao_cronograma", true) && (
+                    <button
+                        type="button"
+                        className="producao-card"
+                        onClick={() => navigate("/admin/cronogramas")}
                     >
+                        <div className="producao-card-icon">
+                            <FiCalendar />
+                        </div>
 
-                        <span>
-                            PRODUÇÃO
-                        </span>
+                        <div className="producao-card-content">
+                            <span>PRODUÇÃO</span>
+                            <h2>Cronograma</h2>
+                            <p>
+                                Organize os prazos e acompanhe
+                                o cronograma das obras da ALME.
+                            </p>
+                        </div>
 
-                        <h2>
-                            Esteira de Produção
-                        </h2>
+                        <div className="producao-card-arrow">
+                            <FiArrowRight />
+                        </div>
+                    </button>
+                )}
 
-                        <p>
-                            Cadastre, consulte, edite
-                            e acompanhe as obras da ALME.
-                        </p>
-
-                    </div>
-
-
-                    <div
-                        className="producao-card-arrow"
+                {podeVerCard("admin_producao_inforfi", role !== "Agregado") && (
+                    <button
+                        type="button"
+                        className="producao-card"
+                        onClick={() => navigate("/admin/producao/inforfi")}
                     >
+                        <div className="producao-card-icon">
+                            <FiDollarSign />
+                        </div>
 
-                        <FiArrowRight />
+                        <div className="producao-card-content">
+                            <span>PRODUÇÃO</span>
+                            <h2>Informações financeiras</h2>
+                            <p>
+                                Consulte e acompanhe as informações
+                                financeiras relacionadas às obras.
+                            </p>
+                        </div>
 
-                    </div>
+                        <div className="producao-card-arrow">
+                            <FiArrowRight />
+                        </div>
+                    </button>
+                )}
 
-                </button>}
-
-
-                {/* =================================================
-                    CARD CRONOGRAMA
-                ================================================= */}
-
-                <button
-                    type="button"
-                    className="producao-card"
-                    onClick={() => {
-
-                        navigate(
-                            "/admin/cronogramas"
-                        );
-
-                    }}
-                >
-
-                    <div
-                        className="producao-card-icon"
+                {podeVerCard("admin_producao_memorial", role !== "Agregado") && (
+                    <button
+                        type="button"
+                        className="producao-card"
+                        onClick={() => navigate("/admin/producao/memorialprod")}
                     >
+                        <div className="producao-card-icon">
+                            <FiFileText />
+                        </div>
 
-                        <FiCalendar />
+                        <div className="producao-card-content">
+                            <span>PRODUÇÃO</span>
+                            <h2>Memoriais descritivos</h2>
+                            <p>
+                                Consulte memoriais aprovados e registre comentários nos itens.
+                            </p>
+                        </div>
 
-                    </div>
+                        <div className="producao-card-arrow">
+                            <FiArrowRight />
+                        </div>
+                    </button>
+                )}
 
-
-                    <div
-                        className="producao-card-content"
+                {podeVerCard("admin_producao_fluxo", role !== "Agregado") && (
+                    <button
+                        type="button"
+                        className="producao-card"
+                        onClick={() => navigate("/admin/producao/fluxo")}
                     >
+                        <div className="producao-card-icon">
+                            <FiGitBranch />
+                        </div>
 
-                        <span>
-                            PRODUÇÃO
-                        </span>
+                        <div className="producao-card-content">
+                            <span>PRODUÇÃO</span>
+                            <h2>Fluxo Fisico e Financeiro</h2>
+                            <p>
+                                Consulte e acompanhe o fluxo das obras
+                                de produção da ALME.
+                            </p>
+                        </div>
 
-                        <h2>
-                            Cronograma
-                        </h2>
-
-                        <p>
-                            Organize os prazos e acompanhe
-                            o cronograma das obras da ALME.
-                        </p>
-
-                    </div>
-
-
-                    <div
-                        className="producao-card-arrow"
-                    >
-
-                        <FiArrowRight />
-
-                    </div>
-
-                </button>
-
-
-                {/* =================================================
-                    CARD INFORMAÇÕES FINANCEIRAS
-                ================================================= */}
-
-                {role !== "Agregado" && <button
-                    type="button"
-                    className="producao-card"
-                    onClick={() => {
-
-                        navigate(
-                            "/admin/producao/inforfi"
-                        );
-
-                    }}
-                >
-
-                    <div
-                        className="producao-card-icon"
-                    >
-
-                        <FiDollarSign />
-
-                    </div>
-
-
-                    <div
-                        className="producao-card-content"
-                    >
-
-                        <span>
-                            PRODUÇÃO
-                        </span>
-
-                        <h2>
-                            Informações financeiras
-                        </h2>
-
-                        <p>
-                            Consulte e acompanhe as informações
-                            financeiras relacionadas às obras.
-                        </p>
-
-                    </div>
-
-
-                    <div
-                        className="producao-card-arrow"
-                    >
-
-                        <FiArrowRight />
-
-                    </div>
-
-                </button>}
-
-
-                {role !== "Agregado" && <button
-                    type="button"
-                    className="producao-card"
-                    onClick={() => navigate("/admin/producao/memorialprod")}
-                >
-                    <div className="producao-card-icon"><FiFileText /></div>
-                    <div className="producao-card-content">
-                        <span>PRODUÇÃO</span>
-                        <h2>Memoriais descritivos</h2>
-                        <p>Consulte memoriais aprovados e registre comentários nos itens.</p>
-                    </div>
-                    <div className="producao-card-arrow"><FiArrowRight /></div>
-                </button>}
-
-
-               
-{/* =================================================
-    CARD FLUXO
-================================================= */}
-
-{role !== "Agregado" && <button
-    type="button"
-    className="producao-card"
-    onClick={() => {
-        navigate("/admin/producao/fluxo");
-    }}
->
-    <div className="producao-card-icon">
-        <FiGitBranch />
-    </div>
-
-    <div className="producao-card-content">
-        <span>
-            PRODUÇÃO
-        </span>
-
-        <h2>
-            Fluxo Fisico e Financeiro
-        </h2>
-
-        <p>
-            Consulte e acompanhe o fluxo das obras
-            de produção da ALME.
-        </p>
-    </div>
-
-    <div className="producao-card-arrow">
-        <FiArrowRight />
-    </div>
-</button>}
+                        <div className="producao-card-arrow">
+                            <FiArrowRight />
+                        </div>
+                    </button>
+                )}
             </section>
-
         </section>
-
     );
 }

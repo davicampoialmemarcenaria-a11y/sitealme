@@ -2,17 +2,24 @@ import {
     FiArrowRight,
     FiFileText
 } from "react-icons/fi";
-
+import { useAuth } from "../../../contexts/AuthContext";
 import "./Comercialproject.scss";
 
 export default function ComercialProject() {
+    const { abasPermitidas } = useAuth();
+    const temConfigCustom = Array.isArray(abasPermitidas);
+
+    const podeVerCard = (subId) => {
+        if (temConfigCustom) return abasPermitidas.includes(subId);
+        return true;
+    };
+
+    if (temConfigCustom && !abasPermitidas.includes("project_comercial")) {
+        return null;
+    }
+
     return (
         <section className="comercial-project-page">
-
-            {/* =================================================
-                CABEÇALHO
-            ================================================= */}
-
             <header className="comercial-project-header">
                 <div>
                     <span>ALME PROJECT</span>
@@ -24,39 +31,31 @@ export default function ComercialProject() {
                 </div>
             </header>
 
-            {/* =================================================
-                CONTEÚDO
-            ================================================= */}
-
             <section className="comercial-project-content">
+                {podeVerCard("project_comercial_funil") && (
+                    <button
+                        type="button"
+                        className="comercial-project-card"
+                        onClick={() => {}}
+                    >
+                        <div className="comercial-project-card-icon">
+                            <FiFileText />
+                        </div>
 
-                {/* =================================================
-                    CARD FUNIL DE VENDAS
-                ================================================= */}
+                        <div className="comercial-project-card-content">
+                            <span>COMERCIAL</span>
+                            <h2>Funil de Vendas</h2>
+                            <p>
+                                Cadastre, consulte e gerencie os orçamentos
+                                comerciais do ALME Project.
+                            </p>
+                        </div>
 
-                <button
-                    type="button"
-                    className="comercial-project-card"
-                    onClick={() => {}}
-                >
-                    <div className="comercial-project-card-icon">
-                        <FiFileText />
-                    </div>
-
-                    <div className="comercial-project-card-content">
-                        <span>COMERCIAL</span>
-                        <h2>Funil de Vendas</h2>
-                        <p>
-                            Cadastre, consulte e gerencie os orçamentos
-                            comerciais do ALME Project.
-                        </p>
-                    </div>
-
-                    <div className="comercial-project-card-arrow">
-                        <FiArrowRight />
-                    </div>
-                </button>
-
+                        <div className="comercial-project-card-arrow">
+                            <FiArrowRight />
+                        </div>
+                    </button>
+                )}
             </section>
         </section>
     );
