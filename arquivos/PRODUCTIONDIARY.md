@@ -8,13 +8,21 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 
 ## 2. Datas e Pendências
 
-**15/12/2026** (Terça-feira) - 
+**16/12/2026** (Quarta-feira) - 
 
-- Revisão e testes unitários de possíveis falhas nas funções do banco de dados;
+- [x] ~~Recuo de layout na tela de administrador da Alme Marcaneria;~~
 
-- Telas referentes aos cards da Alme PROJECT e Alme FACTORY;
+- [x] ~~Troca de cor de layout administrativo na Alme Factory;~~
 
-- Ajustes de roles e adição de sistema para visualização de cards por usuário
+- [x] ~~Inserção do card "Tabela de Preços".~~
+
+**15/12/2026** (Terça-feira) - Todas as tarefas foram encerradas até as 16h10m
+
+- [x] ~~Revisão e testes unitários de possíveis falhas nas funções do banco de dados;~~
+
+- [x] ~~Telas referentes aos cards da Alme PROJECT e Alme FACTORY;~~
+
+- [x] ~~Ajustes de roles e adição de sistema para visualização de cards por usuário.~~
 
 **14/12/2026** (Segunda-feira) - Todas as tarefas foram concluidas até 16h36m, 100% passível a ajustes
 

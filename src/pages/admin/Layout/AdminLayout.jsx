@@ -27,7 +27,18 @@ export default function AdminLayout() {
 
     const [nomeUsuario, setNomeUsuario] = useState("");
     const [abasPermitidas, setAbasPermitidas] = useState(null);
-
+   const temConfigCustom = Array.isArray(abasPermitidas);
+    const paineisDisponiveis = [
+        ...(!temConfigCustom || abasPermitidas.some(id => id.startsWith("admin_"))
+            ? [{ value: "/admin", label: "ALME MARCENARIA" }]
+            : []),
+        ...(!temConfigCustom || abasPermitidas.some(id => id.startsWith("project_"))
+            ? [{ value: "/alme-project", label: "ALME PROJECT" }]
+            : []),
+        ...(!temConfigCustom || abasPermitidas.some(id => id.startsWith("factory_"))
+            ? [{ value: "/alme-factory", label: "ALME FACTORY" }]
+            : [])
+    ];
     useEffect(() => {
         async function carregarPerfil() {
             if (!user?.id) {
@@ -154,9 +165,46 @@ export default function AdminLayout() {
                         </button>
                     </div>
 
+                    {paineisDisponiveis.length > 1 && (
+                        <div style={{ marginTop: "18px" }}>
+                            <select
+                                value="/admin"
+                                onChange={(e) => {
+                                    fecharMenu();
+                                    navigate(e.target.value);
+                                }}
+                                aria-label="Trocar ambiente administrativo"
+                                style={{
+                                    width: "100%",
+                                    height: "38px",
+                                    padding: "0 10px",
+                                    borderRadius: "8px",
+                                    border: "1px solid rgba(255, 255, 255, 0.22)",
+                                    background: "rgba(255, 255, 255, 0.1)",
+                                    color: "#fff",
+                                    fontSize: "12px",
+                                    fontWeight: 700,
+                                    letterSpacing: "0.04em",
+                                    cursor: "pointer",
+                                    outline: "none"
+                                }}
+                            >
+                                {paineisDisponiveis.map((painel) => (
+                                    <option
+                                        key={painel.value}
+                                        value={painel.value}
+                                        style={{ color: "#321505", background: "#fff" }}
+                                    >
+                                        {painel.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
 
 
                     <nav>
+                        
                         {/* DASHBOARD */}
                         {podeVerAba("admin_dashboard", role === "Administrativo Geral" || role === "Agregado") && (
                             <NavLink to="/admin" end onClick={fecharMenu}>

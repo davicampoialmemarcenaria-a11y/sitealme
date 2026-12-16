@@ -5,7 +5,7 @@
 
     &__sidebar {
         width: 250px;
-        background: #111827;
+        background: #6a3518;
         color: #f9fafb;
         display: flex;
         flex-direction: column;
@@ -28,7 +28,7 @@
     &__logo {
         margin-bottom: 28px;
         padding-bottom: 16px;
-        border-bottom: 1px solid #374151;
+        border-bottom: 1px solid #ffffff;
 
         h2 {
             margin: 0;
@@ -38,7 +38,7 @@
 
         span {
             font-size: 12px;
-            color: #9ca3af;
+            color: #ffffff;
         }
     }
 
@@ -57,8 +57,8 @@
 
             &:hover,
             &.active {
-                background: #1f2937;
-                color: #fbbf24;
+                background: #ffffff;
+                color: #fcb501;
                 font-weight: 600;
             }
         }
@@ -69,12 +69,12 @@
         flex-direction: column;
         gap: 12px;
         padding-top: 16px;
-        border-top: 1px solid #374151;
+        border-top: 1px solid #ffffff;
 
         select {
-            background: #1f2937;
+            background: #ffffff;
             color: #fff;
-            border: 1px solid #374151;
+            border: 1px solid #ffffff;
             padding: 8px;
             border-radius: 6px;
             font-size: 12px;
@@ -107,7 +107,7 @@
         height: 36px;
         border-radius: 50%;
         background: #fbbf24;
-        color: #111827;
+        color: #6a3518;
         font-weight: 700;
         font-size: 15px;
         display: flex;
@@ -122,14 +122,14 @@
         font-size: 13px;
 
         span {
-            color: #9ca3af;
+            color: #ffffff;
             font-size: 11px;
         }
     
         
 
         span {
-            color: #9ca3af;
+            color: #ffffff;
             font-size: 11px;
         }
     }

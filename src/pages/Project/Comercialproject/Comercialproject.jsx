@@ -1,6 +1,7 @@
 import {
     FiArrowRight,
-    FiFileText
+    FiFileText,
+    FiUsers
 } from "react-icons/fi";
 import { useAuth } from "../../../contexts/AuthContext";
 import "./Comercialproject.scss";
@@ -32,6 +33,31 @@ export default function ComercialProject() {
             </header>
 
             <section className="comercial-project-content">
+                {podeVerCard("project_comercial_precos") && (
+                    <button
+                        type="button"
+                        className="comercial-project-card"
+                        onClick={() => {}}
+                    >
+                        <div className="comercial-project-card-icon">
+                            <FiUsers />
+                        </div>
+
+                        <div className="comercial-project-card-content">
+                            <span>COMERCIAL</span>
+                            <h2>Tabela de Preços</h2>
+                            <p>
+                                Cadastre, consulte, edite e acompanhe
+                                os itens do ALME Project.
+                            </p>
+                        </div>
+
+                        <div className="comercial-project-card-arrow">
+                            <FiArrowRight />
+                        </div>
+                    </button>
+                )}
+
                 {podeVerCard("project_comercial_funil") && (
                     <button
                         type="button"

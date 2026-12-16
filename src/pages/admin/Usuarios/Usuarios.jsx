@@ -77,13 +77,15 @@ const ABAS_POR_AMBIENTE = [
         grupo: "ALME PROJECT",
         abas: [
             { id: "project_inicio", label: "Início" },
-            {
+                        {
                 id: "project_comercial",
                 label: "Comercial",
                 subsecoes: [
+                    { id: "project_comercial_precos", label: "Tabela de Preços" },
                     { id: "project_comercial_funil", label: "Funil de Vendas" }
                 ]
             },
+
             {
                 id: "project_producao",
                 label: "Produção",
