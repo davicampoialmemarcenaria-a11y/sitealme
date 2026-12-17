@@ -8,7 +8,15 @@ O objetivo é padronizar as alterações e atualizações feitas no software dur
 
 ## 2. Datas e Pendências
 
-**16/12/2026** (Quarta-feira) - 
+**17/12/2026** (Quinta-feira) -
+
+- [x] ~~Adição de select para usuários permitidos transitarem entre as diferentes telas de administração;~~
+
+- [x] ~~Criação das pastas referentes aos cards da Alme Factory e Alme Project;~~
+
+- [x] ~~Adição de um botão para administradores gerais criarem novas etapas no cronograma;~~
+
+**16/12/2026** (Quarta-feira) - Todas as tarefas foram concluidas até 16h47m
 
 - [x] ~~Recuo de layout na tela de administrador da Alme Marcaneria;~~
 

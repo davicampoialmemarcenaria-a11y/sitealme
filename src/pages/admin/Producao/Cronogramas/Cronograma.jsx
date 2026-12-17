@@ -28,6 +28,9 @@ import {
     supabase
 } from "../../../../services/supabase";
 
+import { FiX } from "react-icons/fi";
+import { useAuth } from "../../../../contexts/AuthContext";
+
 import logoAlme
     from "../../../../imgs/logobranca.png";
 
@@ -200,118 +203,57 @@ TIPOS DE LINHA
 
 const STATUS_AGUARDANDO_CLIENTE = "AGUARDANDO LIBERAÇÃO DO CLIENTE";
 
-const TIPOS_LINHA = [
-    {
-        valor: "singular",
-        nome: "Singular"
-    },
-    {
-        valor: "azul",
-        nome: "Primeira etapa"
-    },
-    {
-        valor: "amarela",
-        nome: "Validação do cliente"
-    },
-    {
-        valor: "laranja",
-        nome: "Segunda etapa"
-    },
-    {
-        valor: "verde",
-        nome: "Terceira etapa"
-    },
-    {
-        valor: "roxo",
-        nome: "Aditivo"
-    }
+const TIPOS_LINHA_PADRAO = [
+    { valor: "singular", nome: "Singular", cor_hex: "#ffffff", padrao: true },
+    { valor: "azul", nome: "Primeira etapa", cor_hex: "#7caed2", padrao: true },
+    { valor: "amarela", nome: "Validação do cliente", cor_hex: "#d8b92f", padrao: true },
+    { valor: "laranja", nome: "Segunda etapa", cor_hex: "#d98343", padrao: true },
+    { valor: "verde", nome: "Terceira etapa", cor_hex: "#4ca66b", padrao: true },
+    { valor: "roxo", nome: "Aditivo", cor_hex: "#8b63c7", padrao: true }
 ];
 
-/*
-=====================================================
-HELPERS
-=====================================================
-*/
+function hexParaRgba(hex, alpha = 0.16) {
+    const limpo = String(hex || "").replace("#", "");
+    if (!/^[0-9a-fA-F]{6}$/.test(limpo)) return `rgba(0,0,0,${alpha})`;
+    const r = parseInt(limpo.slice(0, 2), 16);
+    const g = parseInt(limpo.slice(2, 4), 16);
+    const b = parseInt(limpo.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 function gerarIdLinha() {
     try {
         return crypto.randomUUID();
     } catch {
-        return `${Date.now()}_${Math.random()
-            .toString(36)
-            .slice(2)}`;
+        return `${Date.now()}_${Math.random().toString(36).slice(2)}`;
     }
 }
 
 function criarLinhasIniciais() {
-    return LINHAS_INICIAIS.map(
-        linha => ({
-            ...linha,
-            id: gerarIdLinha()
-        })
-    );
+    return LINHAS_INICIAIS.map(linha => ({
+        ...linha,
+        id: gerarIdLinha()
+    }));
 }
 
 function normalizarTipoLinha(tipo) {
-    /*
-     * Compatibilidade com cronogramas antigos:
-     * "normal" passa a ser "singular".
-     */
-    if (tipo === "normal") {
-        return "singular";
-    }
-
-    return TIPOS_LINHA.some(
-        item =>
-            item.valor === tipo
-    )
-        ? tipo
-        : "singular";
+    if (!tipo || tipo === "normal") return "singular";
+    return String(tipo);
 }
 
 function normalizarLinhas(lista) {
-    if (
-        !Array.isArray(lista)
-    ) {
-        return [];
-    }
-
-    return lista.map(
-        linha => ({
-            id:
-                linha?.id ||
-                gerarIdLinha(),
-
-            item:
-                String(
-                    linha?.item ?? ""
-                ),
-
-            data_prevista:
-                linha?.data_prevista ||
-                "",
-
-            data_realizada:
-                linha?.data_realizada ||
-                "",
-
-            observacoes:
-                String(
-                    linha?.observacoes ??
-                    ""
-                ),
-
-            tipo:
-                normalizarTipoLinha(
-                    linha?.tipo
-                ),
-
-            // Recupera a configuração salva no banco.
-            ocultar_pdf:
-                linha?.ocultar_pdf === true
-        })
-    );
+    if (!Array.isArray(lista)) return [];
+    return lista.map(linha => ({
+        id: linha?.id || gerarIdLinha(),
+        item: String(linha?.item ?? ""),
+        data_prevista: linha?.data_prevista || "",
+        data_realizada: linha?.data_realizada || "",
+        observacoes: String(linha?.observacoes ?? ""),
+        tipo: normalizarTipoLinha(linha?.tipo),
+        ocultar_pdf: linha?.ocultar_pdf === true
+    }));
 }
+
 /*
 =====================================================
 ORDENAR LINHAS POR DATA DE FINALIZAÇÃO
@@ -418,21 +360,7 @@ NOME DO TIPO
 =====================================================
 */
 
-function obterNomeTipo(tipo) {
-    const tipoNormalizado =
-        tipo === "normal"
-            ? "singular"
-            : tipo;
 
-    return (
-        TIPOS_LINHA.find(
-            item =>
-                item.valor ===
-                tipoNormalizado
-        )?.nome ||
-        "Singular"
-    );
-}
 
 /*
 =====================================================
@@ -480,6 +408,102 @@ export default function Cronograma() {
         cronogramaId,
         versaoId
     } = useParams();
+
+
+        const { role } = useAuth();
+    const ehAdminGeral = role === "Administrativo Geral";
+
+    const [legendasCustom, setLegendasCustom] = useState([]);
+    const [modalNovaLegenda, setModalNovaLegenda] = useState(false);
+    const [novaLegendaForm, setNovaLegendaForm] = useState({
+        nome: "",
+        cor_hex: "#2563eb"
+    });
+    const [salvandoLegenda, setSalvandoLegenda] = useState(false);
+
+    const carregarLegendasCustom = useCallback(async () => {
+        const { data, error } = await supabase
+            .from("cronograma_legendas")
+            .select("*")
+            .order("created_at", { ascending: true });
+
+        if (!error && Array.isArray(data)) {
+            setLegendasCustom(data);
+        }
+    }, []);
+
+    useEffect(() => {
+        carregarLegendasCustom();
+    }, [carregarLegendasCustom]);
+
+    const todasLegendas = useMemo(
+        () => [
+            ...TIPOS_LINHA_PADRAO,
+            ...legendasCustom.map(item => ({
+                id: item.id,
+                valor: item.valor,
+                nome: item.nome,
+                cor_hex: item.cor_hex,
+                padrao: false
+            }))
+        ],
+        [legendasCustom]
+    );
+
+    const obterInfoLegenda = useCallback(
+        (valorTipo) => {
+            const norm = normalizarTipoLinha(valorTipo);
+            return (
+                todasLegendas.find(l => l.valor === norm) ||
+                TIPOS_LINHA_PADRAO[0]
+            );
+        },
+        [todasLegendas]
+    );
+
+    async function salvarNovaLegenda(e) {
+        e.preventDefault();
+        const nomeLimpo = novaLegendaForm.nome.trim();
+        if (!nomeLimpo || salvandoLegenda) return;
+
+        setSalvandoLegenda(true);
+        const slugBase = nomeLimpo
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "_")
+            .replace(/^_|_$/g, "");
+        const valorUnico = `custom_${slugBase || "etapa"}_${Date.now().toString(36)}`;
+
+        const { error } = await supabase.from("cronograma_legendas").insert({
+            valor: valorUnico,
+            nome: nomeLimpo,
+            cor_hex: novaLegendaForm.cor_hex || "#2563eb"
+        });
+
+        setSalvandoLegenda(false);
+
+        if (error) {
+            setErro(error.message || "Não foi possível salvar a legenda.");
+            return;
+        }
+
+        setNovaLegendaForm({ nome: "", cor_hex: "#2563eb" });
+        setModalNovaLegenda(false);
+        await carregarLegendasCustom();
+    }
+
+    async function excluirLegendaCustom(idLegenda) {
+        const { error } = await supabase
+            .from("cronograma_legendas")
+            .delete()
+            .eq("id", idLegenda);
+
+        if (!error) {
+            await carregarLegendasCustom();
+        }
+    }
+
 
     /*
     =================================================
@@ -1806,18 +1830,28 @@ if (possuiAlteracoes) {
                     linha,
                     index
                 ) => {
-                    const tipo =
-                        normalizarTipoLinha(
-                            linha.tipo
-                        );
-
-                    const tipoNome =
-                        obterNomeTipo(
-                            tipo
-                        );
+                                        const tipo = normalizarTipoLinha(linha.tipo);
+                    const infoLeg = obterInfoLegenda(tipo);
+                    const tipoNome = infoLeg.nome;
+                    const aguardandoCliente =
+                        String(linha.observacoes || "").trim().toLocaleUpperCase("pt-BR") ===
+                        STATUS_AGUARDANDO_CLIENTE;
+                    const estiloTrCustom =
+                        !aguardandoCliente && !infoLeg.padrao
+                            ? `style="background: ${hexParaRgba(infoLeg.cor_hex, 0.16)};"`
+                            : "";
+                    const estiloBadgeCustom =
+                        !aguardandoCliente && !infoLeg.padrao
+                            ? `style="background: ${hexParaRgba(infoLeg.cor_hex, 0.25)}; color: #2e2116;"`
+                            : "";
+                    const estiloDotCustom =
+                        !aguardandoCliente && !infoLeg.padrao
+                            ? `style="background: ${escaparHtml(infoLeg.cor_hex)};"`
+                            : "";
 
                     return `
-                        <tr class="row-${escaparHtml(String(linha.observacoes || "").trim().toLocaleUpperCase("pt-BR") === STATUS_AGUARDANDO_CLIENTE ? "amarela" : tipo)}">
+                        <tr class="row-${escaparHtml(aguardandoCliente ? "amarela" : tipo)}" ${estiloTrCustom}>
+
 
                             <td class="item-cell">
                                 <div class="item-cell-content">
@@ -3409,34 +3443,30 @@ if (possuiAlteracoes) {
                                             </tr>
                                         )
                                         : (
-                                            linhasOrdenadas.map(
-                                                (
-                                                    linha,
-                                                    index
-                                                ) => (
+linhasOrdenadas.map((linha, index) => {
+                                                const infoLegendaLinha = obterInfoLegenda(linha.tipo);
+                                                const ehAguardandoCliente =
+                                                    String(linha.observacoes || "").trim().toLocaleUpperCase("pt-BR") ===
+                                                    STATUS_AGUARDANDO_CLIENTE;
+                                                const estiloCelulaCustom =
+                                                    !ehAguardandoCliente && !infoLegendaLinha.padrao
+                                                        ? { backgroundColor: hexParaRgba(infoLegendaLinha.cor_hex, 0.16) }
+                                                        : undefined;
+
+                                                return (
                                                     <tr
-                                                        key={
-                                                            linha.id
-                                                        }
+                                                        key={linha.id}
                                                         className={
                                                             `cronograma-row tipo-${normalizarTipoLinha(
                                                                 linha.tipo
-                                                            )}${String(linha.observacoes || "").trim().toLocaleUpperCase("pt-BR") === STATUS_AGUARDANDO_CLIENTE ? " status-aguardando-cliente" : ""}${linhaArrastadaId === linha.id ? " is-dragging" : ""}`
+                                                            )}${ehAguardandoCliente ? " status-aguardando-cliente" : ""}${linhaArrastadaId === linha.id ? " is-dragging" : ""}`
                                                         }
                                                         onDragOver={event => event.preventDefault()}
                                                         onDrop={event => reordenarLinha(event, linha.id)}
                                                     >
-
-                                                        <td
-                                                            className="cronograma-item-cell"
-                                                        >
-
-                                                            <div
-                                                                className="cronograma-item-number"
-                                                            >
-                                                                {
-                                                                    index + 1
-                                                                }
+                                                        <td className="cronograma-item-cell" style={estiloCelulaCustom}>
+                                                            <div className="cronograma-item-number">
+                                                                {index + 1}
                                                             </div>
 
                                                             <button
@@ -3453,54 +3483,30 @@ if (possuiAlteracoes) {
 
                                                             <input
                                                                 type="text"
-                                                                value={
-                                                                    linha.item
-                                                                }
+                                                                value={linha.item}
                                                                 onChange={e =>
-                                                                    alterarLinha(
-                                                                        linha.id,
-                                                                        "item",
-                                                                        e.target.value
-                                                                    )
+                                                                    alterarLinha(linha.id, "item", e.target.value)
                                                                 }
                                                                 placeholder="Descrição do item"
                                                             />
-
                                                         </td>
 
-                                                      
-
-                                                        <td>
-
+                                                        <td style={estiloCelulaCustom}>
                                                             <input
                                                                 type="date"
-                                                                value={
-                                                                    linha.data_realizada
-                                                                }
+                                                                value={linha.data_realizada}
                                                                 onChange={e =>
-                                                                    alterarLinha(
-                                                                        linha.id,
-                                                                        "data_realizada",
-                                                                        e.target.value
-                                                                    )
+                                                                    alterarLinha(linha.id, "data_realizada", e.target.value)
                                                                 }
                                                             />
-
                                                         </td>
 
-                                                        <td>
-
+                                                        <td style={estiloCelulaCustom}>
                                                             <input
                                                                 type="text"
-                                                                value={
-                                                                    linha.observacoes
-                                                                }
+                                                                value={linha.observacoes}
                                                                 onChange={e =>
-                                                                    alterarLinha(
-                                                                        linha.id,
-                                                                        "observacoes",
-                                                                        e.target.value
-                                                                    )
+                                                                    alterarLinha(linha.id, "observacoes", e.target.value)
                                                                 }
                                                                 placeholder="Status"
                                                                 list="cronograma-status-sugestoes"
@@ -3508,59 +3514,39 @@ if (possuiAlteracoes) {
                                                             <datalist id="cronograma-status-sugestoes">
                                                                 <option value={STATUS_AGUARDANDO_CLIENTE} />
                                                             </datalist>
-
                                                         </td>
 
-                                                        <td className="cronograma-color-cell">
-
+                                                        <td className="cronograma-color-cell" style={estiloCelulaCustom}>
                                                             <div
-                                                                className={
-                                                                    `cronograma-color-control tipo-${normalizarTipoLinha(
-                                                                        linha.tipo
-                                                                    )}`
-                                                                }
+                                                                className={`cronograma-color-control tipo-${normalizarTipoLinha(
+                                                                    linha.tipo
+                                                                )}`}
                                                             >
-
                                                                 <span
                                                                     className="cronograma-color-dot"
+                                                                    style={
+                                                                        !infoLegendaLinha.padrao
+                                                                            ? { backgroundColor: infoLegendaLinha.cor_hex }
+                                                                            : undefined
+                                                                    }
                                                                 />
 
                                                                 <select
                                                                     className="cronograma-tipo-select"
-                                                                    value={
-                                                                        normalizarTipoLinha(
-                                                                            linha.tipo
-                                                                        )
-                                                                    }
+                                                                    value={normalizarTipoLinha(linha.tipo)}
                                                                     onChange={e =>
-                                                                        alterarTipoLinha(
-                                                                            linha.id,
-                                                                            e.target.value
-                                                                        )
+                                                                        alterarTipoLinha(linha.id, e.target.value)
                                                                     }
                                                                     title="Definir cor da linha"
                                                                 >
-
-                                                                    {
-                                                                        TIPOS_LINHA.map(
-                                                                            tipo => (
-                                                                                <option
-                                                                                    key={
-                                                                                        tipo.valor
-                                                                                    }
-                                                                                    value={
-                                                                                        tipo.valor
-                                                                                    }
-                                                                                >
-                                                                                    {
-                                                                                        tipo.nome
-                                                                                    }
-                                                                                </option>
-                                                                            )
-                                                                        )
-                                                                    }
-
+                                                                    {todasLegendas.map(tipo => (
+                                                                        <option key={tipo.valor} value={tipo.valor}>
+                                                                            {tipo.nome}
+                                                                        </option>
+                                                                    ))}
                                                                 </select>
+
+                                                                
 
                                                             </div>
 
@@ -3616,91 +3602,91 @@ if (possuiAlteracoes) {
 
                                                         </td>
 
-                                                    </tr>
-                                                )
-                                            )
+                                                                                    </tr>
+                                                );
+                                            })
                                         )
                                 }
+
 
                             </tbody>
 
                         </table>
 
-                    </div>
-
-                    <div
-                        className="cronograma-legend"
-                    >
-
+                                        <div className="cronograma-legend">
                         <div>
-
-                            <span
-                                className="legend-color legend-singular"
-                            />
-
-                            <span>
-                                Singular
-                            </span>
-
+                            <span className="legend-color legend-singular" />
+                            <span>Singular</span>
                         </div>
-
                         <div>
-
-                            <span
-                                className="legend-color legend-blue"
-                            />
-
-                            <span>
-                                Primeira etapa
-                            </span>
-
+                            <span className="legend-color legend-blue" />
+                            <span>Primeira etapa</span>
                         </div>
-
                         <div>
-
-                            <span
-                                className="legend-color legend-yellow"
-                            />
-
-                            <span>
-                                Validação do cliente
-                            </span>
-
+                            <span className="legend-color legend-yellow" />
+                            <span>Validação do cliente</span>
                         </div>
-
                         <div>
-
-                            <span
-                                className="legend-color legend-orange"
-                            />
-
-                            <span>
-                                Segunda etapa
-                            </span>
-
+                            <span className="legend-color legend-orange" />
+                            <span>Segunda etapa</span>
                         </div>
-
                         <div>
-
                             <span className="legend-color legend-green" />
-
-                            <span>
-                                Terceira etapa
-                            </span>
-
+                            <span>Terceira etapa</span>
                         </div>
-
                         <div>
-
                             <span className="legend-color legend-purple" />
-
-                            <span>
-                                Aditivo
-                            </span>
-
+                            <span>Aditivo</span>
                         </div>
 
+                        {legendasCustom.map(leg => (
+                            <div key={leg.id} style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                                <span className="legend-color" style={{ backgroundColor: leg.cor_hex }} />
+                                <span>{leg.nome}</span>
+                                {ehAdminGeral && (
+                                    <button
+                                        type="button"
+                                        onClick={() => excluirLegendaCustom(leg.id)}
+                                        title={`Excluir legenda "${leg.nome}"`}
+                                        style={{
+                                            border: "none",
+                                            background: "transparent",
+                                            color: "#b91c1c",
+                                            cursor: "pointer",
+                                            padding: "0 2px",
+                                            display: "inline-flex",
+                                            alignItems: "center"
+                                        }}
+                                    >
+                                        <FiX />
+                                    </button>
+                                )}
+                            </div>
+                        ))}
+
+                        {ehAdminGeral && (
+                            <button
+                                type="button"
+                                onClick={() => setModalNovaLegenda(true)}
+                                style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "5px",
+                                    padding: "5px 11px",
+                                    borderRadius: "7px",
+                                    border: "1px dashed #89490a",
+                                    background: "#fffaf3",
+                                    color: "#4b2108",
+                                    fontSize: "12px",
+                                    fontWeight: 700,
+                                    cursor: "pointer"
+                                }}
+                            >
+                                <FiPlus /> Nova legenda
+                            </button>
+                        )}
                     </div>
+</div>
 
                     <button
                         type="button"
@@ -3764,6 +3750,107 @@ if (possuiAlteracoes) {
                 </footer>
 
             </main>
+            {modalNovaLegenda && (
+                <div
+                    style={{
+                        position: "fixed",
+                        inset: 0,
+                        zIndex: 9999,
+                        background: "rgba(0, 0, 0, 0.45)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        padding: "16px"
+                    }}
+                >
+                    <div
+                        style={{
+                            width: "100%",
+                            maxWidth: "420px",
+                            background: "#fff",
+                            borderRadius: "14px",
+                            padding: "24px",
+                            boxShadow: "0 20px 50px rgba(0,0,0,0.25)"
+                        }}
+                    >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+                            <h3 style={{ margin: 0, color: "#4b2108", fontSize: "18px" }}>
+                                Nova opção de legenda
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setModalNovaLegenda(false)}
+                                style={{ border: "none", background: "transparent", fontSize: "18px", cursor: "pointer" }}
+                            >
+                                <FiX />
+                            </button>
+                        </div>
+
+                        <form onSubmit={salvarNovaLegenda} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                            <div>
+                                <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "6px", color: "#5d5148" }}>
+                                    Nome da legenda *
+                                </label>
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="Ex: Quarta etapa, Revisão técnica..."
+                                    value={novaLegendaForm.nome}
+                                    onChange={e => setNovaLegendaForm(p => ({ ...p, nome: e.target.value }))}
+                                    style={{
+                                        width: "100%",
+                                        height: "40px",
+                                        padding: "0 12px",
+                                        borderRadius: "8px",
+                                        border: "1px solid #d8d0c6"
+                                    }}
+                                />
+                            </div>
+
+                            <div>
+                                <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "6px", color: "#5d5148" }}>
+                                    Escolha a cor *
+                                </label>
+                                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                                    <input
+                                        type="color"
+                                        value={novaLegendaForm.cor_hex}
+                                        onChange={e => setNovaLegendaForm(p => ({ ...p, cor_hex: e.target.value }))}
+                                        style={{
+                                            width: "54px",
+                                            height: "40px",
+                                            padding: "2px",
+                                            borderRadius: "8px",
+                                            border: "1px solid #d8d0c6",
+                                            cursor: "pointer"
+                                        }}
+                                    />
+                                    <span style={{ fontSize: "13px", color: "#5d5148", fontWeight: 600 }}>
+                                        {novaLegendaForm.cor_hex.toUpperCase()}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "8px" }}>
+                                <button
+                                    type="button"
+                                    className="cronograma-btn-secondary"
+                                    onClick={() => setModalNovaLegenda(false)}
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="cronograma-btn-primary"
+                                    disabled={salvandoLegenda}
+                                >
+                                    {salvandoLegenda ? "Salvando..." : "Adicionar legenda"}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
 
         </section>
     );
